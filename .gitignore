@@ -1,0 +1,28 @@
+# PyTorch checkpoints, dataset caches, and weights (>100 MB / binary)
+*.pt
+*.pth
+*.bin
+*.safetensors
+
+# Compressed upload/output bundles & archives
+*.zip
+*.tar.gz
+*.7z
+
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Jupyter & temporary build artifacts
+.ipynb_checkpoints/
+_paper_tmp*
+*.tmp
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+desktop.ini

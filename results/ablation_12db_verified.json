@@ -1,0 +1,38 @@
+{
+  "Model_D": {
+    "checkpoint": "securedsc_enhanced.pt",
+    "Bob_1g": 0.9065,
+    "Bob_4g": 0.65,
+    "Bob_Cumul4g": 0.7366,
+    "Eve_1g": 0.5691,
+    "Eve_4g": 0.1406,
+    "Eve_Cumul4g": 0.2127
+  },
+  "Model_B": {
+    "checkpoint": "securedsc_model_B.pt",
+    "Bob_1g": 0.951,
+    "Bob_4g": 0.8263,
+    "Bob_Cumul4g": 0.8785,
+    "Eve_1g": 0.211,
+    "Eve_4g": 0.0081,
+    "Eve_Cumul4g": 0.0116
+  },
+  "Model_C": {
+    "checkpoint": "securedsc_model_C.pt",
+    "Bob_1g": 0.9944,
+    "Bob_4g": 0.9732,
+    "Bob_Cumul4g": 0.9825,
+    "Eve_1g": 0.7313,
+    "Eve_4g": 0.4515,
+    "Eve_Cumul4g": 0.5359
+  },
+  "Model_A": {
+    "checkpoint": "securedsc_model_A.pt",
+    "Bob_1g": 0.9957,
+    "Bob_4g": 0.9804,
+    "Bob_Cumul4g": 0.9865,
+    "Eve_1g": 0.1544,
+    "Eve_4g": 0.0007,
+    "Eve_Cumul4g": 0.0011
+  }
+}

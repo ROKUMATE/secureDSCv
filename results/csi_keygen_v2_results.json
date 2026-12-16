@@ -1,0 +1,282 @@
+{
+  "training": {
+    "kg_v2_64_seconds": 279.07,
+    "kg_v2_128_seconds": 277.78,
+    "steps": 2000,
+    "batch_size": 512,
+    "snr_schedule": [
+      6.0,
+      9.0,
+      12.0,
+      15.0
+    ]
+  },
+  "kar_sweep_2000_trials": {
+    "Baseline": {
+      "0": {
+        "bit_pct": 59.52,
+        "exact_pct": 0.0
+      },
+      "3": {
+        "bit_pct": 63.86,
+        "exact_pct": 0.0
+      },
+      "6": {
+        "bit_pct": 69.42,
+        "exact_pct": 0.1
+      },
+      "9": {
+        "bit_pct": 75.95,
+        "exact_pct": 0.1
+      },
+      "12": {
+        "bit_pct": 81.68,
+        "exact_pct": 0.1
+      },
+      "15": {
+        "bit_pct": 86.31,
+        "exact_pct": 0.95
+      }
+    },
+    "V2_ZeroComm_64": {
+      "0": {
+        "bit_pct": 66.64,
+        "exact_pct": 0.0
+      },
+      "3": {
+        "bit_pct": 73.39,
+        "exact_pct": 0.0
+      },
+      "6": {
+        "bit_pct": 79.5,
+        "exact_pct": 0.0
+      },
+      "9": {
+        "bit_pct": 84.9,
+        "exact_pct": 0.0
+      },
+      "12": {
+        "bit_pct": 89.07,
+        "exact_pct": 0.0
+      },
+      "15": {
+        "bit_pct": 92.19,
+        "exact_pct": 0.35
+      }
+    },
+    "V2_GuardBand_Hamming_Toeplitz": {
+      "0": {
+        "bit_pct": 50.16,
+        "exact_pct": 0.0
+      },
+      "3": {
+        "bit_pct": 49.92,
+        "exact_pct": 0.0
+      },
+      "6": {
+        "bit_pct": 50.33,
+        "exact_pct": 0.65
+      },
+      "9": {
+        "bit_pct": 57.93,
+        "exact_pct": 16.85
+      },
+      "12": {
+        "bit_pct": 85.59,
+        "exact_pct": 71.6
+      },
+      "15": {
+        "bit_pct": 98.91,
+        "exact_pct": 97.8
+      }
+    }
+  },
+  "diversity_and_nist": {
+    "Baseline": {
+      "diversity": {
+        "n_keys": 10000,
+        "unique_keys": 9981,
+        "unique_pct": 99.81,
+        "avg_hamming": 31.88,
+        "avg_hamming_pct": 49.81,
+        "per_bit_var_mean": 0.9968,
+        "per_bit_var_min": 0.9874,
+        "dead_bits": 0
+      },
+      "nist_128k": {
+        "total_bits": 128000,
+        "ones_pct": 50.42,
+        "monobit_p": 0.0024016726291356837,
+        "monobit_pass": false,
+        "runs_prereq_pass": true,
+        "total_runs": 65545,
+        "runs_p_exact_nist": 4.587421458331627e-18,
+        "runs_pass": false,
+        "biased_bits_40_60": 0,
+        "autocorrelation": {
+          "lag_1": 0.4878,
+          "lag_2": 0.5062,
+          "lag_4": 0.4971,
+          "lag_8": 0.5058
+        },
+        "min_entropy_total": 59.51,
+        "min_entropy_worst_bit": 0.8314
+      }
+    },
+    "V2_ZeroComm_64": {
+      "diversity": {
+        "n_keys": 10000,
+        "unique_keys": 10000,
+        "unique_pct": 100.0,
+        "avg_hamming": 32.01,
+        "avg_hamming_pct": 50.01,
+        "per_bit_var_mean": 0.9999,
+        "per_bit_var_min": 0.9993,
+        "dead_bits": 0
+      },
+      "nist_128k": {
+        "total_bits": 128000,
+        "ones_pct": 50.36,
+        "monobit_p": 0.010126539818322086,
+        "monobit_pass": true,
+        "runs_prereq_pass": true,
+        "total_runs": 64272,
+        "runs_p_exact_nist": 0.12378275717978791,
+        "runs_pass": true,
+        "biased_bits_40_60": 0,
+        "autocorrelation": {
+          "lag_1": 0.4983,
+          "lag_2": 0.4982,
+          "lag_4": 0.4989,
+          "lag_8": 0.5012
+        },
+        "min_entropy_total": 62.33,
+        "min_entropy_worst_bit": 0.9078
+      }
+    },
+    "V2_GuardBand_Hamming_Toeplitz": {
+      "diversity": {
+        "n_keys": 10000,
+        "unique_keys": 10000,
+        "unique_pct": 100.0,
+        "avg_hamming": 31.97,
+        "avg_hamming_pct": 49.95,
+        "per_bit_var_mean": 0.9999,
+        "per_bit_var_min": 0.9994,
+        "dead_bits": 0
+      },
+      "nist_128k": {
+        "total_bits": 128000,
+        "ones_pct": 49.92,
+        "monobit_p": 0.5761501220305789,
+        "monobit_pass": true,
+        "runs_prereq_pass": true,
+        "total_runs": 63996,
+        "runs_p_exact_nist": 0.9828569596398328,
+        "runs_pass": true,
+        "biased_bits_40_60": 0,
+        "autocorrelation": {
+          "lag_1": 0.4998,
+          "lag_2": 0.4984,
+          "lag_4": 0.5005,
+          "lag_8": 0.5003
+        },
+        "min_entropy_total": 62.37,
+        "min_entropy_worst_bit": 0.9173
+      }
+    }
+  },
+  "attacker_test": {
+    "Baseline": {
+      "per_bit_acc_pct": 50.23,
+      "exact_match_pct": 0.0,
+      "best_bit_pct": 52.13,
+      "bits_above_55pct": 0
+    },
+    "V2_ZeroComm_64": {
+      "per_bit_acc_pct": 50.0,
+      "exact_match_pct": 0.0,
+      "best_bit_pct": 50.99,
+      "bits_above_55pct": 0
+    },
+    "V2_GuardBand_Hamming_Toeplitz_with_Syndromes": {
+      "per_bit_acc_pct": 50.02,
+      "exact_match_pct": 0.0,
+      "best_bit_pct": 50.78,
+      "bits_above_55pct": 0
+    }
+  },
+  "jakes_doppler_12db": {
+    "0": {
+      "speed_kmh": 0,
+      "f_D_hz": 0.0,
+      "jakes_rho_t": 1.0,
+      "Base_bit_pct": 81.45,
+      "V2_64_bit_pct": 88.89,
+      "V2_Rec_bit_pct": 84.99,
+      "V2_Rec_exact_pct": 70.4
+    },
+    "3": {
+      "speed_kmh": 3,
+      "f_D_hz": 6.67,
+      "jakes_rho_t": 0.99956,
+      "Base_bit_pct": 81.54,
+      "V2_64_bit_pct": 88.93,
+      "V2_Rec_bit_pct": 85.55,
+      "V2_Rec_exact_pct": 71.75
+    },
+    "15": {
+      "speed_kmh": 15,
+      "f_D_hz": 33.33,
+      "jakes_rho_t": 0.98906,
+      "Base_bit_pct": 80.0,
+      "V2_64_bit_pct": 88.01,
+      "V2_Rec_bit_pct": 77.31,
+      "V2_Rec_exact_pct": 54.95
+    },
+    "30": {
+      "speed_kmh": 30,
+      "f_D_hz": 66.67,
+      "jakes_rho_t": 0.95661,
+      "Base_bit_pct": 76.88,
+      "V2_64_bit_pct": 85.67,
+      "V2_Rec_bit_pct": 62.3,
+      "V2_Rec_exact_pct": 25.35
+    },
+    "60": {
+      "speed_kmh": 60,
+      "f_D_hz": 133.33,
+      "jakes_rho_t": 0.83209,
+      "Base_bit_pct": 68.8,
+      "V2_64_bit_pct": 78.7,
+      "V2_Rec_bit_pct": 50.12,
+      "V2_Rec_exact_pct": 0.5
+    }
+  },
+  "correlated_eve_12db": {
+    "0.0": {
+      "Base_eve_bit_agree_pct": 50.38,
+      "V2_64_eve_bit_agree_pct": 49.92
+    },
+    "0.25": {
+      "Base_eve_bit_agree_pct": 53.41,
+      "V2_64_eve_bit_agree_pct": 57.72
+    },
+    "0.5": {
+      "Base_eve_bit_agree_pct": 57.63,
+      "V2_64_eve_bit_agree_pct": 65.75
+    },
+    "0.75": {
+      "Base_eve_bit_agree_pct": 64.72,
+      "V2_64_eve_bit_agree_pct": 74.98
+    },
+    "0.9": {
+      "Base_eve_bit_agree_pct": 72.85,
+      "V2_64_eve_bit_agree_pct": 82.23
+    },
+    "0.99": {
+      "Base_eve_bit_agree_pct": 80.42,
+      "V2_64_eve_bit_agree_pct": 88.07
+    }
+  }
+}

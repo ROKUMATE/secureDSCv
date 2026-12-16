@@ -1,0 +1,103 @@
+{
+  "environment": {
+    "python_version": "3.13.9",
+    "pytorch_version": "2.12.0+cpu",
+    "cpu_processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "machine": "AMD64",
+    "torch_num_threads": 12,
+    "cuda_available": false,
+    "device_used": "cpu",
+    "batch_size": 1,
+    "seq_len": 20,
+    "ar_decode_steps": 19,
+    "kv_cache": false,
+    "flop_counter": "torch.utils.flop_counter.FlopCounterMode"
+  },
+  "parameters": {
+    "csi_key_gen": 41280,
+    "key_proj": 8320,
+    "sem_encoder": 4699904,
+    "encryptor": 842496,
+    "ch_encoder": 37136,
+    "ch_decoder": 37248,
+    "decryptor": 1091200,
+    "sem_decoder": 8902458,
+    "eve_ch_dec": 37248,
+    "eve_decryptor": 1091200,
+    "eve_sem_dec": 8902458,
+    "alice_tx_without_key_modules": 5579536,
+    "alice_tx_with_key_proj_and_keygen": 5629136,
+    "bob_rx_decoders_only": 10030906,
+    "eve_rx_decoders_only": 10030906,
+    "end_to_end_total_model": 25690948
+  },
+  "modules": {
+    "csi_key_generator": {
+      "params": 41280,
+      "flops": 81920,
+      "cpu_latency": {
+        "n_warmup": 50,
+        "n_runs": 500,
+        "mean_ms": 0.5903,
+        "median_ms": 0.5353,
+        "std_ms": 0.145,
+        "min_ms": 0.4443,
+        "max_ms": 1.2089
+      }
+    },
+    "transmitter_alice_with_keygen": {
+      "params": 5629136,
+      "flops": 66453504,
+      "cpu_latency": {
+        "n_warmup": 20,
+        "n_runs": 100,
+        "mean_ms": 23.4383,
+        "median_ms": 23.5288,
+        "std_ms": 0.9215,
+        "min_ms": 21.4393,
+        "max_ms": 25.6284
+      }
+    },
+    "transmitter_alice_no_keygen_flops": {
+      "flops": 66371584
+    },
+    "legitimate_receiver_bob_full_ar": {
+      "params_decoders_only": 10030906,
+      "flops": 1977682944,
+      "cpu_latency": {
+        "n_warmup": 5,
+        "n_runs": 30,
+        "mean_ms": 545.8459,
+        "median_ms": 549.0081,
+        "std_ms": 9.8182,
+        "min_ms": 527.8991,
+        "max_ms": 560.0731
+      }
+    },
+    "eavesdropper_receiver_eve_full_ar": {
+      "params_decoders_only": 10030906,
+      "flops": 1977584640,
+      "cpu_latency": {
+        "n_warmup": 5,
+        "n_runs": 30,
+        "mean_ms": 535.3097,
+        "median_ms": 533.1714,
+        "std_ms": 11.0648,
+        "min_ms": 518.1842,
+        "max_ms": 556.1903
+      }
+    },
+    "end_to_end_alice_to_bob": {
+      "flops_alice_plus_bob": 2044136448,
+      "cpu_latency": {
+        "n_warmup": 5,
+        "n_runs": 30,
+        "mean_ms": 577.535,
+        "median_ms": 568.3151,
+        "std_ms": 29.8717,
+        "min_ms": 552.8517,
+        "max_ms": 716.6219
+      }
+    }
+  }
+}

@@ -1,0 +1,185 @@
+{
+  "model_params": {
+    "Model_A": 25649668,
+    "Model_B": 25690948,
+    "Model_C": 25649668,
+    "SecureDSCV2": 25772550
+  },
+  "reconstructions_12db": {
+    "ref": [
+      "however, the commission will look straight away at the possibility of regularly sending all interested parties updated",
+      "i believe that the \u2018 youth in action \u2019 programme is widely supported by this assembly, and",
+      "could the commission clarify the community legislation and indicate what provisions apply to natura 2000 areas if",
+      "president jacques chirac said that the most intolerable inequality is inequality in health.",
+      "a very important point which the council was in fact reluctant to accept, and which was previously"
+    ],
+    "Model_A_Bob": [
+      "however, the commission will look straight away at the possibility of regularly sending all interested parties updated",
+      "i believe that the \u2018 youth in action \u2019 programme is widely supported by this assembly, and",
+      "could the commission clarify the community legislation and indicate what provisions apply to natura 2000 areas if",
+      "president jacques chirac said that the most intolerable inequality is inequality in health.",
+      "a very important point which the council was in fact reluctant to accept, and which was previously"
+    ],
+    "Model_A_Eve": [
+      "the european union must also be able to take a more active role in the field of education",
+      "the commission ' s proposal is to introduce a minimum standard of protection for the environment, and",
+      "i am not going to say that i am not going to be able to say that i",
+      "the commission is also aware of the fact that the commission has already been able to accept the",
+      "i believe that the commission should be able to accept the amendments tabled by the committee on"
+    ],
+    "Model_B_Bob": [
+      "however, the commission will look down at the possibility of badly sending all the interested parties updated",
+      "i believe that the \u2018 youth action in action programme is widely supported by this assembly, and",
+      "could the commission clarify the community legislation and indicate what provisions apply to natura 2000 areas if",
+      "jacques chirac always said that the most intolerable inequality is inequality in health..",
+      "a very important point which the council was in fact reluctant to accept, and which was previously"
+    ],
+    "Model_B_Eve": [
+      "however, the commission will be fully informed about the possibility of ensuring that the commission will be able",
+      "the next item is the report ( a5 - 0277 / 2001 ) by mr",
+      "the commission is aware of the need for ensuring that the provisions relating to the directive will not create",
+      "the commission is not fully aware of the problems that the european union is completely unconditional.",
+      "the european union has been in the face of the fact that we need to accept this proposal"
+    ],
+    "Model_C_Bob": [
+      "however, the commission will look straight away at the possibility of regularly sending all interested parties updated",
+      "i believe that the \u2018 youth in action \u2019 programme is widely supported by this assembly, and",
+      "could the commission clarify the community legislation and indicate what provisions apply to natura 2000 areas if",
+      "president jacques chirac said that the most intolerable inequality is inequality in health.",
+      "a very important point which the council was in fact reluctant to accept, and which was previously"
+    ],
+    "Model_C_Eve": [
+      "however, however, i will look at the possibility of sending a shorter all interested parties missing",
+      "i believe that the youth action in action \u2019 programme is widely supported by this assembly, and",
+      "in the commission statement the eu and 27 member states what provisions apply to natura 2000 if if",
+      "madam president chirac said that the most intolerable inequality is defined in health.",
+      "a very important point which the council was in fact logical to accept, and which was previously"
+    ],
+    "V2_Bob": [
+      "however, the commission will look straight away at the possibility of regularly sending all interested interested parties updated",
+      "i believe that the \u2018 youth in action \u2019 programme is widely supported by this assembly, and",
+      "could the commission clarify the community legislation and indicate what provisions apply to natura 2000 areas if",
+      "president jacques chirac said that the most intolerable inequality is inequality in health.",
+      "a very important point which the council was in fact reluctant to their, and which was previously"
+    ],
+    "V2_Eve": [
+      "the commission is aware of the fact that the commission has not yet been able to accept the",
+      "the commission is also aware of the fact that the commission is not prepared to accept the amendments",
+      "i would like to say that the commission has not yet been able to accept the amendments tabled",
+      "the commission has already made a proposal for a directive on the protection of minors, which is",
+      "i would like to say that the commission has not yet been able to accept the proposal."
+    ]
+  },
+  "model_b_keygen_validation": {
+    "nist": {
+      "diversity": {
+        "n_keys": 10000,
+        "unique_keys": 9993,
+        "unique_pct": 99.93,
+        "avg_hamming": 31.91,
+        "avg_hamming_pct": 49.87,
+        "per_bit_var_mean": 0.9973,
+        "per_bit_var_min": 0.98,
+        "dead_bits": 0
+      },
+      "nist_128k": {
+        "total_bits": 128000,
+        "ones_pct": 49.88,
+        "monobit_p": 0.3923873006357175,
+        "monobit_pass": true,
+        "runs_prereq_pass": true,
+        "total_runs": 64262,
+        "runs_p_exact_nist": 0.14246377932929843,
+        "runs_pass": true,
+        "biased_bits_40_60": 0,
+        "autocorrelation": {
+          "lag_1": 0.498,
+          "lag_2": 0.4983,
+          "lag_4": 0.4994,
+          "lag_8": 0.4993
+        },
+        "min_entropy_total": 60.2,
+        "min_entropy_worst_bit": 0.8199
+      }
+    },
+    "bit_kar_10k_pct": 81.28,
+    "exact_kar_10k_pct": 0.2,
+    "jakes_doppler_12db": {
+      "0": {
+        "bit_pct": 81.45,
+        "exact_pct": 0.3
+      },
+      "3": {
+        "bit_pct": 81.32,
+        "exact_pct": 0.25
+      },
+      "15": {
+        "bit_pct": 80.08,
+        "exact_pct": 0.15
+      },
+      "30": {
+        "bit_pct": 76.8,
+        "exact_pct": 0.05
+      },
+      "60": {
+        "bit_pct": 68.53,
+        "exact_pct": 0.0
+      }
+    }
+  },
+  "v2_cpu_and_flops_profile": {
+    "cpu_processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "torch_num_threads": 12,
+    "params": {
+      "csi_key_gen": 122882,
+      "alice_tx_total": 5710738,
+      "bob_rx_total": 10030906,
+      "eve_rx_total": 10030906,
+      "end_to_end_total": 25772550
+    },
+    "flops": {
+      "csi_key_gen": 245760,
+      "alice_tx_total": 66617344,
+      "bob_rx_total": 1977846784,
+      "eve_rx_total": 1977584640,
+      "end_to_end_alice_plus_bob": 2044464128
+    },
+    "cpu_latency": {
+      "csi_key_gen": {
+        "n_warmup": 30,
+        "n_runs": 200,
+        "mean_ms": 0.8457,
+        "median_ms": 0.7713,
+        "std_ms": 0.7536
+      },
+      "alice_tx_total": {
+        "n_warmup": 10,
+        "n_runs": 40,
+        "mean_ms": 7.4463,
+        "median_ms": 7.4921,
+        "std_ms": 0.4777
+      },
+      "bob_rx_total": {
+        "n_warmup": 3,
+        "n_runs": 15,
+        "mean_ms": 650.9816,
+        "median_ms": 660.1002,
+        "std_ms": 106.6053
+      },
+      "eve_rx_total": {
+        "n_warmup": 3,
+        "n_runs": 15,
+        "mean_ms": 731.6152,
+        "median_ms": 708.2661,
+        "std_ms": 91.8836
+      },
+      "end_to_end": {
+        "n_warmup": 3,
+        "n_runs": 15,
+        "mean_ms": 766.871,
+        "median_ms": 769.4526,
+        "std_ms": 109.3552
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+Enhanced SecureDSC — Validation & Publishability Experiment Plan
+Base paper: Shi, Zhang, Zeng, Li, Qin, "Secure Transmission in Wireless Semantic Communications With Adversarial Training," IEEE Commun. Lett., vol. 29, no. 3, pp. 487–491, Mar. 2025.
+PRIORITY 1 — Run on the existing trained model (no retraining needed)
+Experiment 1.1 — Key Collapse / Diversity Check
+Why: MSE(key_A, key_B) → 0 can mean either (a) the model learned a genuine CSI→key mapping, or (b) it learned to output a near-constant key regardless of input. Case (b) gives "100% agreement" but is a total security failure — Eve could simply guess the constant key. This must be ruled out before anything else in the paper is trusted.
+Steps:
+Draw 10,000 independent realizations of h_true ~ CN(0, I).
+Run each through the CSI Key Generator (Alice's side) to get 10,000 keys (post hard-quantization to {-1,+1}^64).
+Compute the average pairwise Hamming distance across all key pairs. A good key generator should give ~32/64 bits (50%) average distance. Anything much lower indicates collapse.
+Count unique keys across the 10,000 draws. A handful of repeated clusters = collapse.
+Plot a histogram of per-bit-position variance across the 10,000 keys. Flat/near-zero variance on any bit = that bit is not responding to the channel.
+Output for the paper: A table/plot showing key diversity (unique key count, average Hamming distance, per-bit variance) — this becomes a required sanity-check figure, not optional.
+
+Experiment 1.2 — Randomness / Entropy Validation
+Why: Agreement rate says nothing about whether the keys are unpredictable. A cryptographically weak but perfectly-agreeing key is still a weak key. This is standard practice in physical-layer key-generation papers and reviewers in this subfield will expect it.
+Steps:
+Generate a large batch of keys (≥100,000 bits total, e.g., from ≥1,562 keys of 64 bits).
+Run the NIST SP 800-22 statistical test suite (frequency test, runs test, serial/autocorrelation test at minimum — use an existing Python implementation, e.g. nistrng or similar).
+Estimate min-entropy per bit (not just Shannon entropy — min-entropy reflects worst-case guessing resistance, which is the standard security metric here).
+Report per-bit-position bias: is any bit statistically more likely to be +1 than -1 across the whole dataset?
+Output for the paper: NIST test pass/fail table + min-entropy estimate (bits of security per 64-bit key).
+
+
+Experiment 1.3 — Attacker-Model Key Prediction Test [Parallelizable]
+Why: The report currently argues Eve can't know the key because her channel is independent. That's an assumption about the setup, not a test of the trained model. This experiment tests the actual model.
+Steps:
+Train a small MLP attacker: input = Eve's simulated CSI estimate (h_Eve ~ CN(0,I), independent of h_true), target = the legitimate key (key_A/key_B) for the same time slot.
+Measure the attacker's key-bit prediction accuracy. Chance level = 50% per bit.
+If accuracy is meaningfully above 50%, this indicates the trained key generator has a channel-independent bias/leak (e.g., defaults to certain bit patterns regardless of input) — tie this back to Experiment 1.1.
+Output for the paper: Attacker prediction accuracy vs. chance, reported alongside the legitimate agreement rate — this is a much stronger security claim than agreement rate alone.
+
+PRIORITY 2 — Requires retraining
+Experiment 2.1 — Ablation Study: Isolate the Three Enhancements
+Why: The current result bundles CSI keys + adaptive λ + autoregressive decoding into one number. A reviewer's first question will be "which of these three actually helps, and by how much?" This is likely the single highest-value addition to the paper.
+Configurations to train and evaluate (all under autoregressive decoding for fair comparison):
+Metrics per config: Bob BLEU-1..4, Eve BLEU-1..4, security gap, across SNR ∈ {0,3,6,9,12,15} dB.
+Output for the paper: A single results table (or grouped bar chart) with all four configs across all SNRs — this is what lets you claim each enhancement individually, not just the sum.
+
+Experiment 2.2 — Reproduce the Base Paper's Protocol Exactly
+Why: Section 7.2 of the current report compares your autoregressive numbers directly against the base paper's teacher-forced numbers in one table, with some entries marked "(estimated)." This is the most likely point of reviewer pushback — it looks like comparing under different rules.
+Steps:
+Using Config A above (random keys, fixed λ=6), evaluate under teacher-forced decoding (matching the base paper's protocol exactly) instead of autoregressive.
+This gives you a true apples-to-apples number against Shi et al.'s reported results.
+Report this alongside your Config D autoregressive numbers, clearly labeled by evaluation protocol. Remove any "(estimated)" figures — every number in the final paper must come from a run you actually performed.
+Output for the paper: Two clearly separated tables — "reproduced base paper protocol" and "our protocol" — with an explicit statement of why the two aren't directly comparable, rather than merging them into one table.
+
+Experiment 2.3 — Multi-Seed Statistical Significance [Parallelizable]
+Why: All current results are single-run. Journals/letters in this area increasingly expect variance reporting, especially since your Δ BLEU is near zero or negative at low SNR (0–3 dB) — that instability needs to be characterized, not just tabulated as a point estimate.
+Steps:
+Repeat training for the final config (and ideally each ablation config) with 3–5 different random seeds.
+Report mean ± standard deviation for Bob BLEU-1/4, Eve BLEU-1/4, and security gap at each SNR.
+Flag any SNR points where the standard deviation is large relative to the mean (likely 0–3 dB) — discuss this explicitly in the paper rather than letting a single favorable run stand in for the method.
+Output for the paper: Error bars on all BLEU-vs-SNR plots; mean±std in tables instead of single numbers.
+
+Experiment 2.4 — Doppler / Time-Gap Reciprocity Stress Test
+Why: The current CSI simulation (h_A = h_true + n_A, h_B = h_true + n_B) assumes Alice and Bob estimate the same static channel with independent noise. Real TDD reciprocity involves a time gap between uplink/downlink channel estimation, during which the channel evolves (Doppler shift from user mobility). This is the most realistic failure mode of the whole key-generation approach and currently isn't modeled at all.
+Steps:
+Replace the static h_true model with a time-correlated channel model (e.g., Jakes' model / a first-order Gauss-Markov channel evolution) parameterized by Doppler frequency f_D (or equivalently, user speed).
+Let Bob's estimate be h_true evolved forward by a channel estimation time gap Δt, instead of an independent-noise perturbation of the same static value.
+Sweep f_D · Δt (or walking/vehicular speed at a fixed carrier frequency) and re-measure key agreement rate.
+Identify the point at which agreement rate drops below an acceptable threshold (e.g., 95%).
+Output for the paper: Key agreement rate vs. Doppler/mobility curve — this is the plot that tells a reviewer whether the scheme survives a moving user, not just a static one.
+
+Experiment 2.5 — Correlated-Eve Sensitivity Analysis
+Why: Eve is currently modeled as fully independent of Bob's channel (h_Eve ~ CN(0,I), uncorrelated) — this is the easiest case for your system and the one a reviewer will immediately flag as unrealistic (e.g., an eavesdropper sitting close to Bob will have a spatially correlated channel).
+Steps:
+Introduce a spatial correlation parameter ρ between Bob's and Eve's channels (e.g., h_Eve = ρ·h_true + sqrt(1-ρ²)·h_indep).
+Sweep ρ from 0 (current setup) toward 1 (Eve very close to Bob).
+Re-measure Eve's key agreement rate and BLEU scores as a function of ρ.
+Report the ρ at which the security gap collapses to an unacceptable level.
+Output for the paper: Security gap vs. Eve-Bob channel correlation — directly answers "how close can an eavesdropper get before this breaks?"
+
+OPTIONAL
+
+PRIORITY 3 — Strengthens the paper further (do after choosing a venue)
+Experiment 3.1 — Classical PLS Baseline Comparison [Parallelizable]
+Why: Standard physical-layer key generation uses quantization → information reconciliation → privacy amplification, not an end-to-end learned MLP. The paper needs to show the learned approach is at least competitive with this classical pipeline, or reframe the contribution as "simpler/integrated" rather than "better."
+Steps:
+Implement a standard quantization-based key extraction baseline on the same simulated CSI data (e.g., level-crossing quantization + majority-vote reconciliation).
+Compare key agreement rate and entropy against your learned MLP approach, at matched SNR conditions.
+Output for the paper: One comparison table: learned key-gen vs. classical PLS key-gen, same CSI data.
+
+Experiment 3.2 — Generalization Beyond EuroParl EN-FR [Parallelizable]
+Why: All current results are on one dataset, one sequence length (20 tokens). A journal-length paper needs evidence the method isn't overfit to this specific setup.
+Steps:
+Repeat the full evaluation pipeline (at least Config D vs. Config A) on a second dataset or a longer sequence length (e.g., 40–50 tokens).
+Report whether the security gap and BLEU trends hold.
+Output for the paper: A generalization table/section — even a single additional dataset substantially strengthens the paper.
+
+Experiment 3.3 — Computational Overhead / Latency
+Why: Part of the pitch is that CSI-based keys eliminate the key-distribution bottleneck — this needs to be backed by a cost comparison, not just claimed.
+Steps:
+Measure inference latency and FLOPs of the CSI Key Generator module alone.
+Compare against a rough estimate of typical key-exchange protocol overhead (e.g., Diffie-Hellman round trip cost/latency) from the literature.
+Report end-to-end system latency (encoder + key-gen + channel + decoder) at a fixed sequence length.
+Output for the paper: A short overhead/latency table — useful for the "practicality" argument in the introduction and conclusion.
+
+Experiment 3.4 — Related-Work Positioning (literature task, not a code experiment)
+Why: At least one closely related paper already proposes physical-layer security for semantic communications: Li et al., "Secure semantic communications: From perspective of physical layer security," IEEE Commun. Lett. 28(10), 2024. There are others in this space (Qin et al., ICC 2023; Mu & Liu, 2024; Chen et al., IEEE Trans. Mob. Comput. 2026). Before submission, someone needs to read these and write an explicit positioning paragraph — otherwise a reviewer will flag it as unacknowledged prior art.
+Task: One student reads Li et al. 2024 and the 2–3 nearest related papers, summarizes their approach to key generation/security in 2–3 sentences each, and drafts a paragraph explaining what's different about the CSI-MLP approach here (e.g., joint end-to-end learning vs. separate quantization pipeline, integration with the semantic codec, adaptive λ co-design).
+

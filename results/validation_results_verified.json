@@ -1,0 +1,202 @@
+{
+  "metadata": {
+    "seed": 42,
+    "device": "cpu",
+    "model_D": "securedsc_enhanced.pt",
+    "model_B": "securedsc_model_B.pt"
+  },
+  "experiment_1_1_key_diversity": {
+    "n_keys": 10000,
+    "key_dim": 64,
+    "unique_keys": 9977,
+    "unique_pct": 99.77,
+    "avg_hamming_distance": 31.88,
+    "avg_hamming_pct": 49.82,
+    "per_bit_variance_mean": 0.9964,
+    "per_bit_variance_min": 0.9842,
+    "dead_bits": 0,
+    "per_bit_bias_mean": 0.0501,
+    "per_bit_bias_max": 0.1262,
+    "most_repeated_key_count": 4
+  },
+  "experiment_1_2_randomness": {
+    "total_bits_tested": 128000,
+    "frequency_test": {
+      "ones_pct": 50.51,
+      "p_value": 0.000273,
+      "pass": false
+    },
+    "runs_test": {
+      "total_runs": 65249,
+      "p_value": 0.984358,
+      "pass": true
+    },
+    "per_bit_bias": {
+      "biased_bits_40_60": 0,
+      "severely_biased_20_80": 0,
+      "pass": true
+    },
+    "autocorrelation": {
+      "lag_1": 0.4903,
+      "lag_2": 0.5017,
+      "lag_4": 0.4975,
+      "lag_8": 0.5065
+    },
+    "min_entropy": {
+      "avg_per_bit": 0.9308,
+      "total_per_key": 59.57,
+      "worst_bit": 0.8097
+    },
+    "tests_passed": 4,
+    "total_tests": 5,
+    "runs_test_exact_nist_sp800_22": {
+      "n_bits": 128000,
+      "n_ones": 64651,
+      "pi": 0.505086,
+      "tau": 0.00559,
+      "prerequisite_pass": true,
+      "total_runs": 65249,
+      "p_value": 2.2208100650953985e-12,
+      "pass": false
+    },
+    "per_bit_prob_ones_seed42": [
+      0.5185,
+      0.504,
+      0.4755,
+      0.518,
+      0.4625,
+      0.54,
+      0.481,
+      0.4505,
+      0.4935,
+      0.4635,
+      0.451,
+      0.5345,
+      0.499,
+      0.499,
+      0.5035,
+      0.473,
+      0.51,
+      0.502,
+      0.475,
+      0.541,
+      0.529,
+      0.4835,
+      0.5445,
+      0.496,
+      0.525,
+      0.486,
+      0.499,
+      0.489,
+      0.518,
+      0.5145,
+      0.521,
+      0.4335,
+      0.5155,
+      0.4675,
+      0.5025,
+      0.515,
+      0.548,
+      0.5235,
+      0.5365,
+      0.516,
+      0.5215,
+      0.517,
+      0.4545,
+      0.5235,
+      0.4725,
+      0.5705,
+      0.537,
+      0.486,
+      0.442,
+      0.4835,
+      0.4655,
+      0.555,
+      0.519,
+      0.5365,
+      0.512,
+      0.5435,
+      0.5675,
+      0.529,
+      0.491,
+      0.506,
+      0.5125,
+      0.5275,
+      0.4975,
+      0.4965
+    ],
+    "min_entropy_seed42_check": {
+      "avg_per_bit": 0.9308,
+      "total_per_key": 59.57,
+      "worst_bit": 0.8097
+    }
+  },
+  "experiment_1_3_attacker_test": {
+    "attacker_params": 115264,
+    "train_samples": 50000,
+    "test_samples": 10000,
+    "training_epochs": 50,
+    "chance_level": 0.5,
+    "attacker_per_bit_accuracy": 0.5039,
+    "attacker_exact_match": 0.0,
+    "avg_hamming_pred_vs_true": 31.75,
+    "best_single_bit_accuracy": 0.5229,
+    "worst_single_bit_accuracy": 0.4878,
+    "bits_above_55pct": 0,
+    "bits_above_60pct": 0
+  },
+  "kar_snr_sweep_2000_trials": {
+    "Model_D": {
+      "0": {
+        "bit_agreement_pct": 59.2,
+        "exact_64bit_kar_pct": 0.0
+      },
+      "3": {
+        "bit_agreement_pct": 63.94,
+        "exact_64bit_kar_pct": 0.0
+      },
+      "6": {
+        "bit_agreement_pct": 69.98,
+        "exact_64bit_kar_pct": 0.05
+      },
+      "9": {
+        "bit_agreement_pct": 75.68,
+        "exact_64bit_kar_pct": 0.15
+      },
+      "12": {
+        "bit_agreement_pct": 81.43,
+        "exact_64bit_kar_pct": 0.2
+      },
+      "15": {
+        "bit_agreement_pct": 86.06,
+        "exact_64bit_kar_pct": 0.5
+      }
+    },
+    "Model_B": {
+      "0": {
+        "bit_agreement_pct": 59.75,
+        "exact_64bit_kar_pct": 0.0
+      },
+      "3": {
+        "bit_agreement_pct": 64.48,
+        "exact_64bit_kar_pct": 0.0
+      },
+      "6": {
+        "bit_agreement_pct": 69.55,
+        "exact_64bit_kar_pct": 0.0
+      },
+      "9": {
+        "bit_agreement_pct": 75.95,
+        "exact_64bit_kar_pct": 0.0
+      },
+      "12": {
+        "bit_agreement_pct": 80.97,
+        "exact_64bit_kar_pct": 0.2
+      },
+      "15": {
+        "bit_agreement_pct": 86.38,
+        "exact_64bit_kar_pct": 0.75
+      }
+    }
+  }
+}

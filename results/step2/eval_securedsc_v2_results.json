@@ -1,0 +1,302 @@
+{
+  "model_path": "/kaggle/working/step2_outputs/securedsc_v2_best.pt",
+  "device": "cuda",
+  "snr_sweeps": {
+    "zero_comm": {
+      "0": {
+        "bob_1g": 0.2481,
+        "bob_4g": 0.002,
+        "bob_c4": 0.0031,
+        "eve_1g": 0.1464,
+        "eve_4g": 0.0,
+        "eve_c4": 0.0,
+        "bit_kar_pct": 66.41,
+        "exact_kar_pct": 0.0
+      },
+      "3": {
+        "bob_1g": 0.5,
+        "bob_4g": 0.065,
+        "bob_c4": 0.1137,
+        "eve_1g": 0.151,
+        "eve_4g": 0.0007,
+        "eve_c4": 0.0015,
+        "bit_kar_pct": 73.04,
+        "exact_kar_pct": 0.0
+      },
+      "6": {
+        "bob_1g": 0.8013,
+        "bob_4g": 0.4308,
+        "bob_c4": 0.5379,
+        "eve_1g": 0.154,
+        "eve_4g": 0.001,
+        "eve_c4": 0.0022,
+        "bit_kar_pct": 80.03,
+        "exact_kar_pct": 0.0
+      },
+      "9": {
+        "bob_1g": 0.9559,
+        "bob_4g": 0.8162,
+        "bob_c4": 0.8692,
+        "eve_1g": 0.1591,
+        "eve_4g": 0.0007,
+        "eve_c4": 0.0015,
+        "bit_kar_pct": 85.1,
+        "exact_kar_pct": 0.0
+      },
+      "12": {
+        "bob_1g": 0.9758,
+        "bob_4g": 0.9185,
+        "bob_c4": 0.9423,
+        "eve_1g": 0.1596,
+        "eve_4g": 0.0013,
+        "eve_c4": 0.003,
+        "bit_kar_pct": 89.06,
+        "exact_kar_pct": 0.0
+      },
+      "15": {
+        "bob_1g": 0.9849,
+        "bob_4g": 0.9523,
+        "bob_c4": 0.9666,
+        "eve_1g": 0.1652,
+        "eve_4g": 0.0017,
+        "eve_c4": 0.0032,
+        "bit_kar_pct": 92.23,
+        "exact_kar_pct": 1.0
+      }
+    },
+    "bch_1probe": {
+      "0": {
+        "bob_1g": 0.2445,
+        "bob_4g": 0.001,
+        "bob_c4": 0.0022,
+        "eve_1g": 0.1446,
+        "eve_4g": 0.0,
+        "eve_c4": 0.0,
+        "bit_kar_pct": 49.32,
+        "exact_kar_pct": 0.0
+      },
+      "3": {
+        "bob_1g": 0.4926,
+        "bob_4g": 0.0626,
+        "bob_c4": 0.108,
+        "eve_1g": 0.1533,
+        "eve_4g": 0.0007,
+        "eve_c4": 0.0015,
+        "bit_kar_pct": 50.46,
+        "exact_kar_pct": 0.5
+      },
+      "6": {
+        "bob_1g": 0.8025,
+        "bob_4g": 0.4297,
+        "bob_c4": 0.5368,
+        "eve_1g": 0.1524,
+        "eve_4g": 0.0007,
+        "eve_c4": 0.0015,
+        "bit_kar_pct": 55.77,
+        "exact_kar_pct": 11.0
+      },
+      "9": {
+        "bob_1g": 0.9556,
+        "bob_4g": 0.8206,
+        "bob_c4": 0.872,
+        "eve_1g": 0.1576,
+        "eve_4g": 0.0003,
+        "eve_c4": 0.0008,
+        "bit_kar_pct": 86.35,
+        "exact_kar_pct": 72.5
+      },
+      "12": {
+        "bob_1g": 0.9766,
+        "bob_4g": 0.9201,
+        "bob_c4": 0.9434,
+        "eve_1g": 0.1584,
+        "eve_4g": 0.0013,
+        "eve_c4": 0.003,
+        "bit_kar_pct": 99.52,
+        "exact_kar_pct": 99.0
+      },
+      "15": {
+        "bob_1g": 0.9846,
+        "bob_4g": 0.9509,
+        "bob_c4": 0.9657,
+        "eve_1g": 0.1654,
+        "eve_4g": 0.0017,
+        "eve_c4": 0.0032,
+        "bit_kar_pct": 100.0,
+        "exact_kar_pct": 100.0
+      }
+    },
+    "bch_2probe": {
+      "0": {
+        "bob_1g": 0.2464,
+        "bob_4g": 0.002,
+        "bob_c4": 0.0038,
+        "eve_1g": 0.1495,
+        "eve_4g": 0.0,
+        "eve_c4": 0.0,
+        "bit_kar_pct": 49.7,
+        "exact_kar_pct": 0.0
+      },
+      "3": {
+        "bob_1g": 0.4886,
+        "bob_4g": 0.0618,
+        "bob_c4": 0.1042,
+        "eve_1g": 0.1519,
+        "eve_4g": 0.0013,
+        "eve_c4": 0.0025,
+        "bit_kar_pct": 62.3,
+        "exact_kar_pct": 24.5
+      },
+      "6": {
+        "bob_1g": 0.8058,
+        "bob_4g": 0.4231,
+        "bob_c4": 0.5402,
+        "eve_1g": 0.1526,
+        "eve_4g": 0.0003,
+        "eve_c4": 0.0009,
+        "bit_kar_pct": 99.48,
+        "exact_kar_pct": 99.0
+      },
+      "9": {
+        "bob_1g": 0.9517,
+        "bob_4g": 0.8132,
+        "bob_c4": 0.8696,
+        "eve_1g": 0.1486,
+        "eve_4g": 0.001,
+        "eve_c4": 0.0021,
+        "bit_kar_pct": 100.0,
+        "exact_kar_pct": 100.0
+      },
+      "12": {
+        "bob_1g": 0.977,
+        "bob_4g": 0.9193,
+        "bob_c4": 0.9441,
+        "eve_1g": 0.1643,
+        "eve_4g": 0.002,
+        "eve_c4": 0.0042,
+        "bit_kar_pct": 100.0,
+        "exact_kar_pct": 100.0
+      },
+      "15": {
+        "bob_1g": 0.9812,
+        "bob_4g": 0.9433,
+        "bob_c4": 0.9588,
+        "eve_1g": 0.1596,
+        "eve_4g": 0.0007,
+        "eve_c4": 0.0015,
+        "bit_kar_pct": 100.0,
+        "exact_kar_pct": 100.0
+      }
+    }
+  },
+  "correlated_eve_12db": {
+    "0.0": {
+      "zero_comm_eve_1g": 0.1435,
+      "zero_comm_eve_4g": 0.0,
+      "zero_comm_eve_c4": 0.0,
+      "bch_1p_eve_bit_kar_pct": 49.53,
+      "bch_1p_eve_1g": 0.1467,
+      "bch_1p_eve_4g": 0.0,
+      "bch_1p_eve_c4": 0.0
+    },
+    "0.25": {
+      "zero_comm_eve_1g": 0.1641,
+      "zero_comm_eve_4g": 0.0,
+      "zero_comm_eve_c4": 0.0,
+      "bch_1p_eve_bit_kar_pct": 49.52,
+      "bch_1p_eve_1g": 0.1565,
+      "bch_1p_eve_4g": 0.0007,
+      "bch_1p_eve_c4": 0.0014
+    },
+    "0.5": {
+      "zero_comm_eve_1g": 0.16,
+      "zero_comm_eve_4g": 0.0007,
+      "zero_comm_eve_c4": 0.0015,
+      "bch_1p_eve_bit_kar_pct": 48.72,
+      "bch_1p_eve_1g": 0.1574,
+      "bch_1p_eve_4g": 0.0007,
+      "bch_1p_eve_c4": 0.0016
+    },
+    "0.75": {
+      "zero_comm_eve_1g": 0.1612,
+      "zero_comm_eve_4g": 0.0013,
+      "zero_comm_eve_c4": 0.0028,
+      "bch_1p_eve_bit_kar_pct": 50.09,
+      "bch_1p_eve_1g": 0.1513,
+      "bch_1p_eve_4g": 0.0007,
+      "bch_1p_eve_c4": 0.0015
+    },
+    "0.9": {
+      "zero_comm_eve_1g": 0.1533,
+      "zero_comm_eve_4g": 0.0013,
+      "zero_comm_eve_c4": 0.0028,
+      "bch_1p_eve_bit_kar_pct": 64.94,
+      "bch_1p_eve_1g": 0.1558,
+      "bch_1p_eve_4g": 0.0013,
+      "bch_1p_eve_c4": 0.0028
+    },
+    "0.99": {
+      "zero_comm_eve_1g": 0.1618,
+      "zero_comm_eve_4g": 0.0,
+      "zero_comm_eve_c4": 0.0,
+      "bch_1p_eve_bit_kar_pct": 99.48,
+      "bch_1p_eve_1g": 0.161,
+      "bch_1p_eve_4g": 0.002,
+      "bch_1p_eve_c4": 0.0044
+    }
+  },
+  "checkpoint_keygen_nist_12db": {
+    "diversity": {
+      "n_keys": 10000,
+      "unique_keys": 10000,
+      "unique_pct": 100.0,
+      "avg_hamming": 31.98,
+      "avg_hamming_pct": 49.97,
+      "per_bit_var_mean": 0.9999,
+      "per_bit_var_min": 0.9989,
+      "dead_bits": 0
+    },
+    "nist_128k": {
+      "total_bits": 128000,
+      "ones_pct": 50.09,
+      "monobit_p": 0.5130796681330635,
+      "monobit_pass": true,
+      "runs_prereq_pass": true,
+      "total_runs": 64165,
+      "runs_p_exact_nist": 0.35570669109077796,
+      "runs_pass": true,
+      "biased_bits_40_60": 0,
+      "autocorrelation": {
+        "lag_1": 0.4987,
+        "lag_2": 0.5008,
+        "lag_4": 0.4958,
+        "lag_8": 0.4978
+      },
+      "min_entropy_total": 62.34,
+      "min_entropy_worst_bit": 0.8997
+    },
+    "bit_kar_12db_10k_pct": 89.01
+  },
+  "latency_profile": {
+    "device": "cuda",
+    "device_name": "Tesla T4",
+    "total_params": 25772550,
+    "keygen": {
+      "mean_ms": 0.355,
+      "median_ms": 0.344
+    },
+    "alice_tx": {
+      "mean_ms": 3.415,
+      "median_ms": 3.384
+    },
+    "bob_ar_rx": {
+      "mean_ms": 72.875,
+      "median_ms": 72.387
+    },
+    "eve_ar_rx": {
+      "mean_ms": 74.667,
+      "median_ms": 74.122
+    },
+    "end_to_end_ms": 76.29
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "experiment_1_1_key_diversity": {
+    "n_keys": 10000,
+    "key_dim": 64,
+    "unique_keys": 9977,
+    "unique_pct": 99.77,
+    "avg_hamming_distance": 31.89,
+    "avg_hamming_pct": 49.84,
+    "per_bit_variance_mean": 0.9965,
+    "per_bit_variance_min": 0.9848,
+    "dead_bits": 0,
+    "per_bit_bias_mean": 0.049,
+    "per_bit_bias_max": 0.1236,
+    "most_repeated_key_count": 5
+  },
+  "experiment_1_2_randomness": {
+    "total_bits_tested": 128000,
+    "frequency_test": {
+      "ones_pct": 50.59,
+      "p_value": 2.7e-05,
+      "pass": false
+    },
+    "runs_test": {
+      "total_runs": 65420,
+      "p_value": 0.0,
+      "pass": false
+    },
+    "per_bit_bias": {
+      "biased_bits_40_60": 0,
+      "severely_biased_20_80": 0,
+      "pass": 
