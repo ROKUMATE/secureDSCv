@@ -120,11 +120,25 @@ def generate_batch_keys(model, h_alice, h_bob, snr_db: float, key_source: str, b
 def sync_gradients_ddp(params, world_size: int):
     if world_size <= 1:
         return
+    grads = []
     for p in params:
         if p.grad is None:
             p.grad = torch.zeros_like(p.data)
-        dist.all_reduce(p.grad, op=dist.ReduceOp.SUM)
-        p.grad.div_(float(world_size))
+        grads.append(p.grad)
+    if not grads:
+        return
+    try:
+        from torch._utils import _flatten_dense_tensors, _unflatten_dense_tensors
+
+        flat = _flatten_dense_tensors(grads)
+        dist.all_reduce(flat, op=dist.ReduceOp.SUM)
+        flat.div_(float(world_size))
+        for g, synced in zip(grads, _unflatten_dense_tensors(flat, grads)):
+            g.copy_(synced)
+    except Exception:
+        for g in grads:
+            dist.all_reduce(g, op=dist.ReduceOp.SUM)
+            g.div_(float(world_size))
 
 
 @torch.no_grad()
@@ -134,7 +148,7 @@ def quick_validate_v3(model, test_tokens, tokenizer, snr_db: float, key_source: 
     subset = test_tokens[:max_sents].to(device)
     ha, hb, _ = simulate_csi_torch(subset.size(0), csi_dim=64, snr_db=snr_db, rho_corr=rho_corr, device=device)
     ka, kb = generate_batch_keys(model, ha, hb, snr_db, key_source, bch_rates)
-    kw = sample_wrong_keys_mixed(ka, near_flip_prob=0.5)
+    kw = sample_wrong_keys_mixed(ka, near_flip_prob=0.0 if key_source == "zero_comm" else 0.5)
 
     bob_log, eve_log, y_hat, y_bar = model.forward_with_keys(subset, subset[:, :-1], ka, kb, snr_db=snr_db)
     wk_log = model.forward_bob_with_key(y_hat, kw, subset[:, :-1])
@@ -348,7 +362,7 @@ def train(args):
         g_ep = torch.Generator().manual_seed(args.seed * 1000 + epoch)
         perm = torch.randperm(n_train, generator=g_ep).to(train_tokens.device)
 
-        use_3phase = epoch > args.phase0_epochs
+        use_2phase = epoch > args.phase0_epochs
         for step_idx in range(steps_per_epoch):
             base = step_idx * (per_gpu_bs * world_size) + rank * per_gpu_bs
             batch = train_tokens[perm[base : base + per_gpu_bs]]
@@ -360,7 +374,7 @@ def train(args):
             snr_db = args.train_snrs[step_idx % len(args.train_snrs)]
 
             ha, hb, _ = simulate_csi_torch(B, csi_dim=64, snr_db=snr_db, rho_corr=rho_corr, device=device)
-            phase = (step_idx % 3) + 1 if use_3phase else (step_idx % 4)
+            phase = (2 if (step_idx % 2 == 0) else 3) if use_2phase else (step_idx % 4)
 
             if phase == 0:
                 opt_ab.zero_grad(set_to_none=True)
@@ -400,16 +414,26 @@ def train(args):
 
             elif phase == 2:
                 opt_ab.zero_grad(set_to_none=True)
+                for ep_p in eve_params:
+                    ep_p.requires_grad_(False)
                 b_bob = b_eve = b_wk = 0.0
+                near_p = 0.0 if args.key_source == "zero_comm" else args.wk_near_prob
                 for s0 in range(0, B, mb):
                     s1 = min(s0 + mb, B)
                     wt = (s1 - s0) / float(B)
                     sm, tm = src[s0:s1], tgt[s0:s1]
                     ka, kb = generate_batch_keys(model, ha[s0:s1], hb[s0:s1], snr_db, args.key_source, bch_rates)
-                    kw = sample_wrong_keys_mixed(ka, near_flip_prob=args.wk_near_prob)
+                    kw = sample_wrong_keys_mixed(ka, near_flip_prob=near_p)
                     with make_autocast(device, amp_dtype):
                         bob_log, eve_log, y_hat, _ = model.forward_with_keys(sm, tm[:, :-1], ka, kb, snr_db=snr_db)
-                        l_bob = cross_entropy_loss(bob_log, tm[:, 1:])
+                        if args.key_source != "zero_comm":
+                            exact_mask = (ka == kb).all(dim=-1)
+                            if exact_mask.any() and not exact_mask.all():
+                                l_bob = cross_entropy_loss(bob_log[exact_mask], tm[exact_mask, 1:])
+                            else:
+                                l_bob = cross_entropy_loss(bob_log, tm[:, 1:])
+                        else:
+                            l_bob = cross_entropy_loss(bob_log, tm[:, 1:])
                         l_eve = cross_entropy_loss(eve_log, tm[:, 1:])
                         wk_log = model.forward_bob_with_key(y_hat, kw, tm[:, :-1])
                         l_wk = cross_entropy_loss(wk_log, tm[:, 1:])
@@ -420,6 +444,8 @@ def train(args):
                     b_bob += float(l_bob.item()) * wt
                     b_eve += float(l_eve.item()) * wt
                     b_wk += float(l_wk.item()) * wt
+                for ep_p in eve_params:
+                    ep_p.requires_grad_(True)
                 sync_gradients_ddp(ab_params, world_size)
                 scaler_ab.unscale_(opt_ab)
                 torch.nn.utils.clip_grad_norm_(ab_params, max_norm=1.0)
@@ -512,6 +538,9 @@ def train(args):
                 },
                 ckpt_path,
             )
+            if not args.smoke_test:
+                with open(hist_path, "w", encoding="utf-8") as f:
+                    json.dump(history, f, indent=2)
 
         if world_size > 1:
             dist.barrier()
@@ -550,8 +579,8 @@ if __name__ == "__main__":
     p.add_argument("--train_snrs", type=float, nargs="+", default=[9.0, 12.0, 15.0])
     p.add_argument("--target_gap", type=float, default=3.05)
     p.add_argument("--eve_floor", type=float, default=3.45)
-    p.add_argument("--wk_weight", type=float, default=0.80, help="White-box wrong-key hinge penalty weight")
-    p.add_argument("--wk_tau", type=float, default=4.50, help="Target CE floor for wrong-key Bob rejection")
+    p.add_argument("--wk_weight", type=float, default=0.60, help="White-box wrong-key hinge penalty weight")
+    p.add_argument("--wk_tau", type=float, default=3.60, help="Target CE floor for wrong-key Bob rejection")
     p.add_argument("--wk_near_prob", type=float, default=0.50, help="Fraction of wrong keys that flip 1-8 bits of k_A")
     p.add_argument("--keygen_ckpt", type=str, default="results/v3/csi_keygen_v3.pt")
     p.add_argument("--keygen_json", type=str, default="results/v3/csi_keygen_v3_results.json")

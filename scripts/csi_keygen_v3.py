@@ -61,11 +61,11 @@ try:
         chase_decode_single,
         run_bch_reconcile_pair,
     )
-    from scripts.tune_csi_keygen import build_toeplitz_matrix, evaluate_binary_keys, jakes_rho
+    from scripts.tune_csi_keygen import build_toeplitz_matrix, evaluate_binary_keys, jakes_rho, run_attacker_test
 except Exception:
     CSIKeyGeneratorV2Odd = None
     H_1P = H_2P = build_bch127_H = chase_decode_single = run_bch_reconcile_pair = None
-    build_toeplitz_matrix = evaluate_binary_keys = jakes_rho = None
+    build_toeplitz_matrix = evaluate_binary_keys = jakes_rho = run_attacker_test = None
 
 
 # ---------------------------------------------------------------------------
@@ -841,27 +841,31 @@ def main():
                 "bit_pct": round(float(np.mean(ka == kb) * 100.0), 2),
                 "exact_pct": round(float(np.mean(np.all(ka == kb, axis=1)) * 100.0), 2),
             }
-        # NIST across 32,000 keys at 12 dB (Alice side -> no Chase decode needed -> super fast)
-        h1a, _, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
+        # NIST across 32,000 keys at 12 dB (Alice+Bob masks, Alice-side keygen -> no Chase decode needed)
+        h1a, h1b, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
         with torch.no_grad():
             sa1 = kg_corr_128.forward_raw(torch.from_numpy(h1a).to(device)).cpu().numpy()
+            sb1 = kg_corr_128.forward_raw(torch.from_numpy(h1b).to(device)).cpu().numpy()
         if mode_name == "1P_BCH":
-            ka_n, _, _, _ = run_bch_reconcile_per_session(sa1, sa1, 92, 80, 2, 5, H_1P, seed=91, decode_bob=False)
+            ka_n, _, _, _ = run_bch_reconcile_per_session(sa1, sb1, 92, 80, 2, 5, H_1P, seed=91, decode_bob=False)
         elif mode_name == "2P_BCH":
-            h2a, _, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
+            h2a, h2b, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
             with torch.no_grad():
                 sa2 = kg_corr_128.forward_raw(torch.from_numpy(h2a).to(device)).cpu().numpy()
+                sb2 = kg_corr_128.forward_raw(torch.from_numpy(h2b).to(device)).cpu().numpy()
             ka_n, _, _, _ = run_bch_reconcile_per_session(
-                np.concatenate([sa1, sa2], 1), np.concatenate([sa1, sa2], 1), 144, 108, 6, 4, H_2P, seed=92, decode_bob=False
+                np.concatenate([sa1, sa2], 1), np.concatenate([sb1, sb2], 1), 144, 108, 6, 4, H_2P, seed=92, decode_bob=False
             )
         else:
-            h2a, _, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
-            h3a, _, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
+            h2a, h2b, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
+            h3a, h3b, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
             with torch.no_grad():
                 sa2 = kg_corr_128.forward_raw(torch.from_numpy(h2a).to(device)).cpu().numpy()
+                sb2 = kg_corr_128.forward_raw(torch.from_numpy(h2b).to(device)).cpu().numpy()
                 sa3 = kg_corr_128.forward_raw(torch.from_numpy(h3a).to(device)).cpu().numpy()
+                sb3 = kg_corr_128.forward_raw(torch.from_numpy(h3b).to(device)).cpu().numpy()
             ka_n, _, _, _ = run_3p_bch_lhl_reconcile(
-                np.concatenate([sa1, sa2, sa3], 1), np.concatenate([sa1, sa2, sa3], 1), H_2P, seed=93, decode_bob=False
+                np.concatenate([sa1, sa2, sa3], 1), np.concatenate([sb1, sb2, sb3], 1), H_2P, seed=93, decode_bob=False
             )
         div_stats = evaluate_binary_keys(ka_n[:10000])
         nist_full = run_full_nist_suite(ka_n, n_sequences=20, bits_per_seq=100000)
@@ -873,6 +877,48 @@ def main():
 
     for mode_name in ["1P_BCH", "2P_BCH", "3P_BCH_LHL"]:
         results["reconciled_corr"][mode_name] = _eval_reconciled(mode_name, args.rho_corr)
+
+    # ML Key-Prediction Attacker Test (50k train / 10k test @ 12 dB, correlated CSI + public helpers)
+    if run_attacker_test is not None:
+        print("\n=== ML Key-Prediction Attacker (50k/10k, Correlated CSI + Public Masks/Syndromes) ===")
+        rng_atk = np.random.default_rng(123)
+        n_tr, n_te = 50000, 10000
+        n_tot = n_tr + n_te
+        ha1, hb1, he1 = simulate_csi_np(n_tot, 64, 12.0, args.rho_corr, rng=rng_atk)
+        ha2, hb2, he2 = simulate_csi_np(n_tot, 64, 12.0, args.rho_corr, rng=rng_atk)
+        ha3, hb3, he3 = simulate_csi_np(n_tot, 64, 12.0, args.rho_corr, rng=rng_atk)
+        eve_1 = torch.from_numpy(_complex_to_ri(he1))
+        eve_2 = torch.from_numpy(_complex_to_ri(he2))
+        eve_3 = torch.from_numpy(_complex_to_ri(he3))
+        with torch.no_grad():
+            tgt_odd = ((kg_corr_64(torch.from_numpy(ha1).to(device)) > 0).cpu().float())
+            sa1 = kg_corr_128.forward_raw(torch.from_numpy(ha1).to(device)).cpu().numpy()
+            sb1 = kg_corr_128.forward_raw(torch.from_numpy(hb1).to(device)).cpu().numpy()
+            sa2 = kg_corr_128.forward_raw(torch.from_numpy(ha2).to(device)).cpu().numpy()
+            sb2 = kg_corr_128.forward_raw(torch.from_numpy(hb2).to(device)).cpu().numpy()
+            sa3 = kg_corr_128.forward_raw(torch.from_numpy(ha3).to(device)).cpu().numpy()
+            sb3 = kg_corr_128.forward_raw(torch.from_numpy(hb3).to(device)).cpu().numpy()
+
+        ka_1p, _, syn_1p, mask_1p = run_bch_reconcile_per_session(sa1, sb1, 92, 80, 2, 5, H_1P, seed=401, decode_bob=False)
+        ka_3p, _, syn_3p, mask_3p = run_3p_bch_lhl_reconcile(
+            np.concatenate([sa1, sa2, sa3], 1), np.concatenate([sb1, sb2, sb3], 1), H_2P, seed=403, decode_bob=False
+        )
+        eve_1p_feats = torch.cat([eve_1, torch.from_numpy(mask_1p).float(), torch.from_numpy(syn_1p).float()], dim=-1)
+        eve_3p_feats = torch.cat(
+            [eve_1, eve_2, eve_3, torch.from_numpy(mask_3p).float(), torch.from_numpy(syn_3p).float()], dim=-1
+        )
+        atk_res = {
+            "V3_Odd_64_corr": run_attacker_test(eve_1[:n_tr], tgt_odd[:n_tr], eve_1[n_tr:], tgt_odd[n_tr:]),
+            "1P_BCH_AllPublic": run_attacker_test(
+                eve_1p_feats[:n_tr], torch.from_numpy(ka_1p[:n_tr]).float(), eve_1p_feats[n_tr:], torch.from_numpy(ka_1p[n_tr:]).float()
+            ),
+            "3P_BCH_LHL_AllPublic": run_attacker_test(
+                eve_3p_feats[:n_tr], torch.from_numpy(ka_3p[:n_tr]).float(), eve_3p_feats[n_tr:], torch.from_numpy(ka_3p[n_tr:]).float()
+            ),
+        }
+        for k, v in atk_res.items():
+            print(f"  {k:24s}: bit_acc={v['per_bit_acc_pct']}%, exact={v['exact_match_pct']}%, bits>55%={v['bits_above_55pct']}")
+        results["attacker_test_corr"] = atk_res
 
     results["elapsed_sec"] = round(time.perf_counter() - t0, 2)
     os.makedirs(os.path.dirname(args.out_pt), exist_ok=True)

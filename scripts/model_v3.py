@@ -49,7 +49,7 @@ class KeyedGivensRotation(nn.Module):
     phases proportionally to key bit changes.
     """
 
-    def __init__(self, key_dim: int = 64, d_model: int = 128, hidden_dim: int = 128, init_scale: float = 0.35):
+    def __init__(self, key_dim: int = 64, d_model: int = 128, hidden_dim: int = 128, init_scale: float = 0.85):
         super().__init__()
         if d_model % 2 != 0:
             raise ValueError(f"d_model must be even for Givens pairing, got {d_model}")
@@ -188,7 +188,7 @@ class DecoupledAdaptiveWeightScheduler:
         loss_eve: torch.Tensor,
         loss_bob_wrong: torch.Tensor = None,
         wk_weight: float = 0.0,
-        wk_tau: float = 4.5,
+        wk_tau: float = 3.60,
     ) -> torch.Tensor:
         if self.scheduler_mode == "fixed":
             # Fixed baseline uses hinge wrt eve_floor or unconditional fixed weight * ReLU(tau - L_Eve)
