@@ -12,8 +12,8 @@ Addresses key review requirements:
        - WhitenedPCA: Mahalanobis whitening (R^{-1/2} h) -> sign()
   3. Adds expanded Leftover Hash Lemma (LHL) mode (`3P-BCH-LHL`): concatenates two
      shortened BCH(108, 66, t=6) blocks (216 selected coordinates -> 84 parity syndromes
-     -> 132 net reconciled bits -> fresh per-session random 64x216 Toeplitz hash ->
-     64-bit key with ~68-bit nominal LHL margin).
+     -> fresh per-session random 64x216 Toeplitz hash -> 64-bit key). The 132-bit budget is an
+     upper bound for independent raw bits; correlated CSI has less.
   4. Implements an extended pure-NumPy/SciPy NIST SP 800-22 battery evaluated over
      multiple independent bitstreams (e.g., 20 x 100,000 bits = 2M bits) reporting
      exact pass proportions alongside classical single-stream diagnostics.
@@ -62,7 +62,9 @@ try:
         run_bch_reconcile_pair,
     )
     from scripts.tune_csi_keygen import build_toeplitz_matrix, evaluate_binary_keys, jakes_rho, run_attacker_test
-except Exception:
+except ImportError:
+    if HAS_TORCH:
+        raise  # a missing project file must fail here, not later as "NoneType is not callable"
     CSIKeyGeneratorV2Odd = None
     H_1P = H_2P = build_bch127_H = chase_decode_single = run_bch_reconcile_pair = None
     build_toeplitz_matrix = evaluate_binary_keys = jakes_rho = run_attacker_test = None
@@ -269,6 +271,7 @@ def run_bch_reconcile_per_session(
     seed: int = 42,
     out_bits: int = 64,
     decode_bob: bool = True,
+    fixed_hash: bool = False,
 ):
     """Single-block guard-band BCH(127) + Chase-2 + fresh per-session random Toeplitz matrix."""
     # prepare_alice_selection & chase_decode_single are reused cleanly
@@ -283,7 +286,8 @@ def run_bch_reconcile_per_session(
     syn_diff = (syn_a ^ ((sel_b @ H.T) & 1)) if decode_bob else None
 
     for i in range(n):
-        t_mat = build_random_toeplitz_bits(out_bits, n_keep, rng)
+        if i == 0 or not fixed_hash:
+            t_mat = build_random_toeplitz_bits(out_bits, n_keep, rng)
         ka[i] = (sel_a[i] @ t_mat.T) & 1
         if decode_bob:
             rec_b = chase_decode_single(sel_b[i], sb_conf[i], syn_diff[i], H, t, L_chase)
@@ -300,6 +304,7 @@ def run_3p_bch_lhl_reconcile(
     L_chase: int = 4,
     seed: int = 42,
     decode_bob: bool = True,
+    fixed_hash: bool = False,
 ):
     """
     Expanded-margin LHL mode (`3P-BCH-LHL`):
@@ -308,8 +313,13 @@ def run_3p_bch_lhl_reconcile(
         coordinates (Alice top-288 -> Bob best-216, interleaved into 2x108 blocks):
           * Total reconciled bits: n_rec = 216
           * Total syndrome leakage: r_syn = 2 * 42 = 84 bits
-          * Net residual entropy budget: 132 bits
-          * Per-session random Toeplitz(64, 216) -> 64-bit final key (68-bit nominal LHL slack!)
+          * 216 - 84 = 132 is an UPPER bound reached only if all 216 raw bits are independent.
+            With rho_corr=0.80 they are not (see raw_entropy_upper_bound_bits), so do not quote
+            132 bits or a 68-bit LHL slack for correlated CSI.
+          * Per-session random Toeplitz(64, 216) -> 64-bit final key
+
+    fixed_hash=True reuses one public Toeplitz matrix for every key. Statistical tests must use
+    it: a fresh random matrix per key makes even a constant (zero-entropy) source look random.
     """
     from scripts.refine_csi_keygen import prepare_alice_selection
 
@@ -337,7 +347,8 @@ def run_3p_bch_lhl_reconcile(
 
     for i in range(n):
         vec_a = np.concatenate([blk_a0[i], blk_a1[i]])
-        t_mat = build_random_toeplitz_bits(64, 216, rng)
+        if i == 0 or not fixed_hash:
+            t_mat = build_random_toeplitz_bits(64, 216, rng)
         ka[i] = (vec_a @ t_mat.T) & 1
         if decode_bob:
             r0 = chase_decode_single(blk_b0[i], conf_0[i], syn_diff0[i], H_block, t, L_chase)
@@ -706,6 +717,32 @@ def train_odd_kg_channel(key_dim=64, rho_corr=0.80, n_steps=1400, batch_size=512
     return kg
 
 
+def raw_entropy_upper_bound_bits(kg, rho_corr: float, snr_db: float = 12.0, n: int = 120000, steps: int = 1500, device="cpu") -> float:
+    """
+    Upper bound (bits) on the Shannon entropy of one probe's raw key bits, from the held-out
+    code length of a linear autoregressive predictor. True min-entropy can only be lower.
+    """
+    torch.manual_seed(7)
+    with torch.no_grad():
+        h, _, _ = simulate_csi_torch(n, 64, snr_db, rho_corr=rho_corr, device=device)
+        x = (kg(h) > 0).float() * 2.0 - 1.0
+    d, n_fit = x.size(1), int(0.8 * n)
+    causal = torch.tril(torch.ones(d, d, device=device), -1)
+    w = torch.zeros(d, d, device=device, requires_grad=True)
+    opt = optim.Adam([w], lr=0.01)
+
+    def code_len(b):
+        return nn.functional.softplus(-(b @ (w * causal).T) * b).sum(1).mean() / math.log(2.0)
+
+    for _ in range(steps):
+        loss = code_len(x[torch.randint(0, n_fit, (2048,), device=device)])
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    with torch.no_grad():
+        return round(min(float(d), float(code_len(x[n_fit:]).item())), 1)
+
+
 def eval_zero_comm_method_suite(name: str, key_fn, rho_corr: float, n_keys_nist: int = 32000, seed: int = 42):
     rng = np.random.default_rng(seed)
     snr_sweep = {}
@@ -805,7 +842,12 @@ def main():
             "V3_Odd_64_corr": eval_zero_comm_method_suite("Corr V3_Odd_64", _torch_fn(kg_corr_64), args.rho_corr),
         },
         "reconciled_corr": {},
+        "raw_128bit_entropy_upper_bound": {
+            "iid": raw_entropy_upper_bound_bits(kg_iid_128, 0.0, device=device),
+            "corr": raw_entropy_upper_bound_bits(kg_corr_128, args.rho_corr, device=device),
+        },
     }
+    print(f"[Entropy] Upper bound on 128 raw bits per probe: {results['raw_128bit_entropy_upper_bound']}")
 
     # Benchmark 1P-BCH, 2P-BCH, and expanded-margin 3P-BCH-LHL on correlated channel (2,000 trials/SNR + 2M-bit NIST)
     def _eval_reconciled(mode_name: str, rho_c: float):
@@ -847,14 +889,14 @@ def main():
             sa1 = kg_corr_128.forward_raw(torch.from_numpy(h1a).to(device)).cpu().numpy()
             sb1 = kg_corr_128.forward_raw(torch.from_numpy(h1b).to(device)).cpu().numpy()
         if mode_name == "1P_BCH":
-            ka_n, _, _, _ = run_bch_reconcile_per_session(sa1, sb1, 92, 80, 2, 5, H_1P, seed=91, decode_bob=False)
+            ka_n, _, _, _ = run_bch_reconcile_per_session(sa1, sb1, 92, 80, 2, 5, H_1P, seed=91, decode_bob=False, fixed_hash=True)
         elif mode_name == "2P_BCH":
             h2a, h2b, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
             with torch.no_grad():
                 sa2 = kg_corr_128.forward_raw(torch.from_numpy(h2a).to(device)).cpu().numpy()
                 sb2 = kg_corr_128.forward_raw(torch.from_numpy(h2b).to(device)).cpu().numpy()
             ka_n, _, _, _ = run_bch_reconcile_per_session(
-                np.concatenate([sa1, sa2], 1), np.concatenate([sb1, sb2], 1), 144, 108, 6, 4, H_2P, seed=92, decode_bob=False
+                np.concatenate([sa1, sa2], 1), np.concatenate([sb1, sb2], 1), 144, 108, 6, 4, H_2P, seed=92, decode_bob=False, fixed_hash=True
             )
         else:
             h2a, h2b, _ = simulate_csi_np(32000, 64, 12.0, rho_c, rng=rng)
@@ -865,7 +907,7 @@ def main():
                 sa3 = kg_corr_128.forward_raw(torch.from_numpy(h3a).to(device)).cpu().numpy()
                 sb3 = kg_corr_128.forward_raw(torch.from_numpy(h3b).to(device)).cpu().numpy()
             ka_n, _, _, _ = run_3p_bch_lhl_reconcile(
-                np.concatenate([sa1, sa2, sa3], 1), np.concatenate([sb1, sb2, sb3], 1), H_2P, seed=93, decode_bob=False
+                np.concatenate([sa1, sa2, sa3], 1), np.concatenate([sb1, sb2, sb3], 1), H_2P, seed=93, decode_bob=False, fixed_hash=True
             )
         div_stats = evaluate_binary_keys(ka_n[:10000])
         nist_full = run_full_nist_suite(ka_n, n_sequences=20, bits_per_seq=100000)
@@ -921,7 +963,7 @@ def main():
         results["attacker_test_corr"] = atk_res
 
     results["elapsed_sec"] = round(time.perf_counter() - t0, 2)
-    os.makedirs(os.path.dirname(args.out_pt), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out_pt) or ".", exist_ok=True)
     torch.save(
         {
             "kg_iid_64": kg_iid_64.cpu().state_dict(),
@@ -932,7 +974,7 @@ def main():
         },
         args.out_pt,
     )
-    os.makedirs(os.path.dirname(args.out_json), exist_ok=True)
+    os.makedirs(os.path.dirname(args.out_json) or ".", exist_ok=True)
     with open(args.out_json, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
     print(f"\n[Done] Stage 1 V3 saved -> {args.out_pt}, {args.out_json} ({results['elapsed_sec']}s)")

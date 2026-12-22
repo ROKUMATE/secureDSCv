@@ -198,7 +198,9 @@ class DecoupledAdaptiveWeightScheduler:
 
         total = loss_bob + adv_term
         if loss_bob_wrong is not None and wk_weight > 0.0:
-            total = total + float(wk_weight) * F.relu(float(wk_tau) - loss_bob_wrong)
+            # `loss_bob_wrong` may be per-sentence: hinge each sentence, then average. Hinging the
+            # batch mean lets very high random-key loss mask still-decodable near-key sentences.
+            total = total + float(wk_weight) * F.relu(float(wk_tau) - loss_bob_wrong).mean()
         return total
 
     def step(self, loss_bob: float, loss_eve: float) -> float:
@@ -314,6 +316,7 @@ class SecureDSCV3(nn.Module):
         target_gap: float = 3.05,
         eve_floor: float = 3.45,
         fixed_w: float = 3.0,
+        symbol_rotation: bool = True,
     ):
         super().__init__()
         self.sem_encoder = SemanticEncoder(vocab_size, d_model, nhead, num_layers)
@@ -330,6 +333,21 @@ class SecureDSCV3(nn.Module):
         self.eve_ch_dec = ChannelDecoder(channel_dim, d_model)
         self.eve_decryptor = KeyConditionedDecryptorV3(d_model=d_model, key_dim=key_dim, nhead=nhead, num_layers=num_layers)
         self.eve_sem_dec = SemanticDecoder(vocab_size, d_model, nhead, num_layers)
+        # Eve owns her key projection. Sharing `key_proj` let Phase 2 raise L_Eve by corrupting
+        # Eve's *input layer* through Alice/Bob's optimizer instead of by hiding information.
+        self.eve_key_proj = nn.Sequential(nn.Linear(key_dim, d_model), nn.Tanh())
+
+        # Shared keyed rotation of the transmitted symbols. Alice rotates by theta(k_A) and Bob by
+        # -theta(k_B), so the right key inverts it exactly from step 0. The feature rotations inside
+        # the encryptor/decryptor are separate networks; at their original wide init Bob must first
+        # learn an inverse over random keys, which stalls early training, so here they start near
+        # identity. symbol_rotation=False restores the original cipher and init.
+        self.sym_rot = None
+        if symbol_rotation:
+            for mod in (self.encryptor, self.decryptor, self.eve_decryptor):
+                for rot in (mod.rot_in, mod.rot_out):
+                    nn.init.normal_(rot.angle_net[-1].weight, mean=0.0, std=0.01)
+            self.sym_rot = KeyedGivensRotation(key_dim=key_dim, d_model=channel_dim)
 
         self.channel = WirelessChannel("AWGN")
         self.weight_sched = DecoupledAdaptiveWeightScheduler(
@@ -344,11 +362,16 @@ class SecureDSCV3(nn.Module):
     def _key_embedding(self, key_vec: torch.Tensor) -> torch.Tensor:
         return self.key_proj(key_vec.float()).unsqueeze(1)
 
+    def _eve_key_embedding(self, key_vec: torch.Tensor) -> torch.Tensor:
+        return self.eve_key_proj(key_vec.float()).unsqueeze(1)
+
     def forward_alice_with_key(self, src: torch.Tensor, key_a: torch.Tensor, snr_db: float = 12.0):
         key_emb = self._key_embedding(key_a)
         feat = self.sem_encoder(src)
         cipher = self.encryptor(feat, key_a, key_emb)
         sym = self.ch_encoder(cipher)
+        if self.sym_rot is not None:
+            sym = self.sym_rot(sym, key_a, sign=1.0)
         with _fp32_context(sym.device):
             sym_f = sym.float()
             y_hat = self.channel(sym_f, snr_db)
@@ -361,11 +384,13 @@ class SecureDSCV3(nn.Module):
         y_hat, y_bar = self.forward_alice_with_key(src, key_a, snr_db=snr_db)
         return y_hat, y_bar, key_a
 
+    def _bob_features(self, y_hat: torch.Tensor, key_b: torch.Tensor) -> torch.Tensor:
+        if self.sym_rot is not None:
+            y_hat = self.sym_rot(y_hat, key_b, sign=-1.0)
+        return self.decryptor(self.ch_decoder(y_hat), key_b, self._key_embedding(key_b))
+
     def forward_bob_with_key(self, y_hat: torch.Tensor, key_b: torch.Tensor, tgt: torch.Tensor):
-        key_emb = self._key_embedding(key_b)
-        feat_hat = self.ch_decoder(y_hat)
-        feat_dec = self.decryptor(feat_hat, key_b, key_emb)
-        return self.sem_decoder(feat_dec, tgt)
+        return self.sem_decoder(self._bob_features(y_hat, key_b), tgt)
 
     def forward_bob(self, y_hat: torch.Tensor, h_bob: torch.Tensor, tgt: torch.Tensor):
         with _fp32_context(h_bob.device):
@@ -373,7 +398,7 @@ class SecureDSCV3(nn.Module):
         return self.forward_bob_with_key(y_hat, key_b, tgt), key_b
 
     def forward_eve(self, y_bar: torch.Tensor, tgt: torch.Tensor, random_key: torch.Tensor):
-        key_emb = self._key_embedding(random_key)
+        key_emb = self._eve_key_embedding(random_key)
         feat_bar = self.eve_ch_dec(y_bar)
         feat_dec = self.eve_decryptor(feat_bar, random_key, key_emb)
         return self.eve_sem_dec(feat_dec, tgt)
@@ -397,9 +422,7 @@ class SecureDSCV3(nn.Module):
     @torch.no_grad()
     def autoregressive_decode_with_key(self, y_received: torch.Tensor, key_b: torch.Tensor, max_len: int, sos_token: int):
         device = y_received.device
-        key_emb = self._key_embedding(key_b)
-        feat = self.ch_decoder(y_received)
-        memory = self.decryptor(feat, key_b, key_emb)
+        memory = self._bob_features(y_received, key_b)
         generated = torch.full((y_received.size(0), 1), sos_token, dtype=torch.long, device=device)
         for _ in range(max_len - 1):
             logits = self.sem_decoder(memory, generated)
@@ -415,7 +438,7 @@ class SecureDSCV3(nn.Module):
     @torch.no_grad()
     def autoregressive_decode_eve_with_key(self, y_received: torch.Tensor, key_e: torch.Tensor, max_len: int, sos_token: int):
         device = y_received.device
-        key_emb = self._key_embedding(key_e)
+        key_emb = self._eve_key_embedding(key_e)
         feat = self.eve_ch_dec(y_received)
         memory = self.eve_decryptor(feat, key_e, key_emb)
         generated = torch.full((y_received.size(0), 1), sos_token, dtype=torch.long, device=device)
