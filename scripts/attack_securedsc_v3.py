@@ -113,8 +113,9 @@ def ciphertext_only(model, srcs, tok, device, n, per_key, snr_db, seconds, n_can
     @torch.no_grad()
     def score(q, idx):
         vals = []
-        for s in range(0, len(q), 4096 // per_key):
-            qq, yy = q[s : s + 4096 // per_key].repeat_interleave(per_key, 0), y[idx[s : s + 4096 // per_key]].flatten(0, 1)
+        step = max(1, 1024 // per_key)  # logits for 1024 sentences take about 2.4 GB
+        for s in range(0, len(q), step):
+            qq, yy = q[s : s + step].repeat_interleave(per_key, 0), y[idx[s : s + step]].flatten(0, 1)
             t = strip_after_sep(model.autoregressive_decode_with_key(yy, qq, ref.size(1), tok.cls_token_id), tok.sep_token_id)
             vals.append(((alice_symbols(model, t, qq) - yy) ** 2).mean((1, 2)).view(-1, per_key).mean(1))
         return torch.cat(vals)
