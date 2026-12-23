@@ -1,5 +1,7 @@
 """Data split and scoring helpers shared by V3 training and evaluation."""
 
+import hashlib
+
 import numpy as np
 import torch
 
@@ -46,3 +48,17 @@ def strip_after_sep(tokens: torch.Tensor, sep_id: int, pad_id: int = 0) -> torch
     is_sep = (tokens == sep_id).long()
     after = (is_sep.cumsum(dim=1) - is_sep) > 0
     return tokens.masked_fill(after, pad_id)
+
+
+def derive_message_key(session_key: torch.Tensor, nonce: int) -> torch.Tensor:
+    """
+    Per-message key: SHAKE-256(session key bits || public nonce), as {-1, +1} of the same shape.
+    A key recovered from one message then says nothing about the next one.
+    """
+    bits = (session_key > 0).to(torch.uint8).cpu().numpy()
+    n = bits.shape[1]
+    out = []
+    for row in bits:
+        digest = hashlib.shake_256(np.packbits(row).tobytes() + int(nonce).to_bytes(8, "big")).digest((n + 7) // 8)
+        out.append(np.unpackbits(np.frombuffer(digest, dtype=np.uint8))[:n])
+    return torch.from_numpy(np.stack(out)).to(session_key.device).float() * 2.0 - 1.0

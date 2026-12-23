@@ -11,7 +11,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT_FILES = ["model.py", "model_A.py", "model_B.py", "model_C.py", "evaluate.py", "train.py", "requirements.txt"]
 SCRIPTS = [
-    "v3_common.py", "model_v3.py", "train_securedsc_v3.py", "eval_securedsc_v3.py", "csi_keygen_v3.py",
+    "v3_common.py", "model_v3.py", "train_securedsc_v3.py", "eval_securedsc_v3.py", "attack_securedsc_v3.py", "csi_keygen_v3.py",
     "model_v2.py", "train_securedsc_v2.py", "refine_csi_keygen.py", "tune_csi_keygen.py", "profile_models.py",
 ]
 
