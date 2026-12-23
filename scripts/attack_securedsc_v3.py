@@ -4,6 +4,7 @@ Attacks on a trained SecureDSCV3 whose weights are public (the key is the only s
   --part keysearch : (a) known plaintext: recover a working key from one known sentence, then read the
                          next message, with a reused key and with a per-message derived key
                      (b) ciphertext only: search for a key using intercepted symbols alone
+  --part scramble  : the same searches against the hash-derived scramble (search over the session key)
   --part eve       : fresh Eves trained for long on the frozen system, plus a no-signal control
 """
 
@@ -39,13 +40,13 @@ def bob_c4(model, y, key, ref, tok):
 
 
 @torch.no_grad()
-def climb(score, q, n_cand, patience, deadline, max_flips=4):
+def climb(score, q, n_cand, patience, deadline, max_flips=4, max_used=float("inf")):
     """Local search: try random 1..max_flips bit changes, keep the best improvement per target."""
     n, d = q.shape
     al = torch.arange(n, device=q.device)
     rep = al.repeat_interleave(n_cand)
     best, stale, used = score(q, al), torch.zeros(n, device=q.device), 0
-    while (stale < patience).any() and time.time() < deadline:
+    while (stale < patience).any() and time.time() < deadline and used < max_used:
         ranks = torch.rand(n, n_cand, d, device=q.device).argsort(-1).argsort(-1)
         n_flip = 1 + torch.arange(n_cand, device=q.device) % max_flips
         cand = torch.where(ranks < n_flip[None, :, None], -q[:, None], q[:, None])
@@ -140,14 +141,101 @@ def ciphertext_only(model, srcs, tok, device, n, per_key, snr_db, seconds, n_can
     return out
 
 
-def train_eve(model, train_tokens, srcs, tok, device, mode, n_train, epochs, snr_db):
-    """mode: scratch | bob_init | cotrained_init | no_signal (noise input: what language statistics alone give)."""
+@torch.no_grad()
+def scramble_tests(model, srcs, tok, device, n, seconds, res, save):
+    """The attacker guesses the session key; every other step, including the hash, is public."""
+    L, sos, c4 = srcs.size(1), tok.cls_token_id, lambda t, r: compute_sentence_metrics(t.cpu(), r.cpu(), tok)["cumul4"]
+
+    def decode(y, key, nonce):
+        return torch.cat([model.decode_scrambled(y[i : i + 100], key[i : i + 100], nonce, L, sos) for i in range(0, len(y), 100)])
+
+    ref, key = srcs.to(device), random_keys(len(srcs), 64, device)
+    wrong = key.clone()
+    wrong[:, 0] *= -1
+    res["bob"] = {}
+    for snr in (6.0, 9.0, 12.0, 15.0):
+        y = torch.cat([model.send_scrambled(ref[i : i + 100], key[i : i + 100], 1, snr) for i in range(0, len(ref), 100)])
+        mk = derive_message_key(key, 1)
+        plain = torch.cat([model.forward_alice_with_key(ref[i : i + 100], mk[i : i + 100], snr)[0] for i in range(0, len(ref), 100)])
+        res["bob"][str(int(snr))] = {
+            "no_scramble": summarize_with_ci([v for i in range(0, len(ref), 100) for v in bob_c4(model, plain[i : i + 100], mk[i : i + 100], ref[i : i + 100], tok)]),
+            "scramble": summarize_with_ci(c4(decode(y, key, 1), ref)),
+            "one_bit_wrong": summarize_with_ci(c4(decode(y, wrong, 1), ref)),
+        }
+        print(f"[Scramble Bob {int(snr)} dB]", json.dumps(res["bob"][str(int(snr))]), flush=True)
+    save()
+
+    known, nxt, key = ref[:n], ref[n : 2 * n], key[:n]
+    y1, y2 = model.send_scrambled(known, key, 1, 12.0), model.send_scrambled(nxt, key, 2, 12.0)
+    # Control: same search and guess count without the scramble (neural key reused, as in known_plaintext()).
+    p1, p2 = (model.forward_alice_with_key(t, key, 12.0)[0] for t in (known, nxt))
+
+    def make_score(use_text, scrambled):
+        def score(q, idx):
+            vals = []
+            for s in range(0, len(q), 256):
+                qq, ii = q[s : s + 256], idx[s : s + 256]
+                x, dk = (model.unscramble(y1[ii], qq, 1), derive_message_key(qq, 1)) if scrambled else (p1[ii], qq)
+                t = known[ii] if use_text else strip_after_sep(model.autoregressive_decode_with_key(x, dk, L, sos), tok.sep_token_id)
+                vals.append(((alice_symbols(model, t, dk) - x) ** 2).mean((1, 2)))
+            return torch.cat(vals)
+        return score
+
+    # A search needs nearly right keys to score better than random ones. Lower is better.
+    al = torch.arange(n, device=device)
+    res["score_by_wrong_bits"] = {"scramble": {}, "no_scramble": {}}
+    for w in (0, 1, 2, 4, 8, 16, 32):
+        q = torch.where(torch.rand(n, 64, device=device).argsort(1).argsort(1) < w, -key, key)
+        for name, out in res["score_by_wrong_bits"].items():
+            v = make_score(True, name == "scramble")(q, al)
+            out[str(w)] = [round(v.mean().item(), 5), round(v.std().item(), 5)]
+    print("[Score by wrong key bits: mean, std]", json.dumps(res["score_by_wrong_bits"]), flush=True)
+    save()
+
+    m = max(2, n // 8)
+    ids = al[:m]
+
+    def search(score, deadline, max_guesses):
+        best, found, guesses = torch.full((m,), 1e9, device=device), random_keys(m, 64, device), 0
+        while time.time() < deadline and guesses < max_guesses:
+            pool = random_keys(m * 32, 64, device)
+            _, ix = score(pool, ids.repeat_interleave(32)).view(m, 32).min(1)
+            q, val, used = climb(score, pool.view(m, 32, 64)[ids, ix], 32, 12, deadline, max_used=max_guesses - guesses - 32)
+            better = val < best
+            best, found = torch.where(better, val, best), torch.where(better[:, None], q, found)
+            guesses += 32 + used
+        return found, {"n_keys": m, "guesses_per_key": guesses, "score_found": round(best.mean().item(), 5),
+                       "score_true_key": round(score(key[:m], ids).mean().item(), 5),
+                       "bit_match_pct": round(100.0 * (found == key[:m]).float().mean().item(), 2)}
+
+    # Ciphertext-only search needs far more guesses, so it gets most of the time.
+    for name, use_text, text, shares in (("known_plaintext", True, nxt, (0.15, 0.1)), ("ciphertext_only", False, known, (0.5, 0.25))):
+        res[name], budget = {}, float("inf")
+        for scrambled, share in zip((True, False), shares):
+            found, info = search(make_score(use_text, scrambled), time.time() + share * seconds, budget)
+            budget = info["guesses_per_key"]
+            y, nonce = ((y2, 2) if use_text else (y1, 1)) if scrambled else ((p2 if use_text else p1), 0)
+            read = (lambda k: decode(y[:m], k, nonce)) if scrambled else (lambda k: model.autoregressive_decode_with_key(y[:m], k, L, sos))
+            info["right_key_c4"] = summarize_with_ci(c4(read(key[:m]), text[:m]))
+            info["attack_c4"] = summarize_with_ci(c4(read(found), text[:m]))
+            res[name]["scramble" if scrambled else "no_scramble_control"] = info
+            print(f"[{name}, {'scramble' if scrambled else 'control without scramble'}]", json.dumps(info), flush=True)
+            save()
+
+
+def train_eve(model, train_tokens, srcs, tok, device, mode, n_train, epochs, snr_db, scramble=False):
+    """
+    mode: scratch | bob_init | cotrained_init, plus no_signal and bob_init_no_signal (noise input: what
+    language statistics alone give, from the same starting weights).
+    scramble: to anyone without the key, a random orthogonal matrix leaves only the sentence norm, so the
+    scrambled signal is simulated as that norm times a random direction (treats SHAKE-256 as ideal).
+    """
     torch.manual_seed(7)
     ch, dec = ChannelDecoder(16, model.d_model).to(device), type(model.decryptor)(model.d_model, 64, 8, 4).to(device)
     sem = SemanticDecoder(tok.vocab_size, model.d_model, 8, 4).to(device)
     kp = torch.nn.Sequential(torch.nn.Linear(64, model.d_model), torch.nn.Tanh()).to(device)
     src = {"bob_init": (model.ch_decoder, model.decryptor, model.sem_decoder, model.key_proj),
-           "cotrained_init": (model.eve_ch_dec, model.eve_decryptor, model.eve_sem_dec, model.eve_key_proj)}.get(mode)
+           "cotrained_init": (model.eve_ch_dec, model.eve_decryptor, model.eve_sem_dec, model.eve_key_proj)}.get(mode.replace("_no_signal", ""))
     mods = [ch, dec, sem, kp]
     if src:
         for a, b in zip(mods, src):
@@ -165,7 +253,11 @@ def train_eve(model, train_tokens, srcs, tok, device, mode, n_train, epochs, snr
     def forward(x):
         with torch.no_grad():
             _, y = model.forward_alice_with_key(x, random_keys(len(x), 64, device), snr_db)
-            y = torch.randn_like(y) * y.std() if mode == "no_signal" else y
+            if mode.endswith("no_signal"):
+                y = torch.randn_like(y) * y.std()
+            elif scramble:
+                u = torch.randn_like(y)
+                y = u * (y.norm(dim=(1, 2), keepdim=True) / u.norm(dim=(1, 2), keepdim=True))
         g = random_keys(len(x), 64, device)
         return dec(ch(y), g, kp(g).unsqueeze(1))
 
@@ -207,9 +299,10 @@ def main():
     p.add_argument("--cache_path", required=True)
     p.add_argument("--tokenizer_path", default="")
     p.add_argument("--out_json", required=True)
-    p.add_argument("--part", choices=["keysearch", "eve"], required=True)
+    p.add_argument("--part", choices=["keysearch", "eve", "scramble"], required=True)
     p.add_argument("--minutes", type=float, default=60.0, help="keysearch: total search time")
     p.add_argument("--candidates", type=int, default=256, help="ciphertext only: keys tried per round")
+    p.add_argument("--scramble", action="store_true", help="eve: train on the scrambled signal")
     p.add_argument("--n_targets", type=int, default=64)
     p.add_argument("--eve_modes", nargs="+", default=["cotrained_init", "no_signal", "bob_init", "scratch"])
     p.add_argument("--eve_train_n", type=int, default=1000000)
@@ -242,9 +335,11 @@ def main():
         save()
         res["ciphertext_only_4_messages"] = ciphertext_only(model, srcs, tok, device, n, 4, a.snr_db, 0.4 * sec, a.candidates)
         save()
+    elif a.part == "scramble":
+        scramble_tests(model, srcs, tok, device, a.n_targets, 60.0 * a.minutes, res, save)
     else:
         for mode in a.eve_modes:
-            res[mode] = train_eve(model, train_tokens, srcs, tok, device, mode, a.eve_train_n, a.eve_epochs, a.snr_db)
+            res[mode] = train_eve(model, train_tokens, srcs, tok, device, mode, a.eve_train_n, a.eve_epochs, a.snr_db, a.scramble)
             save()
     print(f"[Done] {a.out_json}")
 

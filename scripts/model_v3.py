@@ -40,6 +40,7 @@ from model import (
 )
 from scripts.model_v2 import _fp32_context, cumulative_bleu4, load_bert_tokenizer, load_eval_split_tokens
 from scripts.refine_csi_keygen import CSIKeyGeneratorV2Odd
+from scripts.v3_common import derive_message_key, scramble_matrix
 
 
 class KeyedGivensRotation(nn.Module):
@@ -429,6 +430,27 @@ class SecureDSCV3(nn.Module):
             next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
             generated = torch.cat([generated, next_token], dim=1)
         return generated
+
+    @torch.no_grad()
+    def send_scrambled(self, src: torch.Tensor, session_key: torch.Tensor, nonce: int, snr_db: float = 12.0):
+        """Received symbols when Alice also applies the hash-derived orthogonal scramble to the whole sentence."""
+        key = derive_message_key(session_key, nonce)
+        sym = self.ch_encoder(self.encryptor(self.sem_encoder(src), key, self._key_embedding(key)))
+        if self.sym_rot is not None:
+            sym = self.sym_rot(sym, key, sign=1.0)
+        q = scramble_matrix(session_key, nonce, sym[0].numel())
+        return self.channel(torch.bmm(q, sym.float().flatten(1).unsqueeze(2)).view_as(sym), snr_db)
+
+    @staticmethod
+    def unscramble(y: torch.Tensor, session_key: torch.Tensor, nonce: int) -> torch.Tensor:
+        q = scramble_matrix(session_key, nonce, y[0].numel())
+        return torch.bmm(q.transpose(1, 2), y.float().flatten(1).unsqueeze(2)).view_as(y)
+
+    @torch.no_grad()
+    def decode_scrambled(self, y: torch.Tensor, session_key: torch.Tensor, nonce: int, max_len: int, sos_token: int):
+        return self.autoregressive_decode_with_key(
+            self.unscramble(y, session_key, nonce), derive_message_key(session_key, nonce), max_len, sos_token
+        )
 
     @torch.no_grad()
     def autoregressive_decode(self, y_received: torch.Tensor, h_csi: torch.Tensor, max_len: int, sos_token: int):

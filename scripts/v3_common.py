@@ -62,3 +62,19 @@ def derive_message_key(session_key: torch.Tensor, nonce: int) -> torch.Tensor:
         digest = hashlib.shake_256(np.packbits(row).tobytes() + int(nonce).to_bytes(8, "big")).digest((n + 7) // 8)
         out.append(np.unpackbits(np.frombuffer(digest, dtype=np.uint8))[:n])
     return torch.from_numpy(np.stack(out)).to(session_key.device).float() * 2.0 - 1.0
+
+
+def scramble_matrix(session_key: torch.Tensor, nonce: int, dim: int) -> torch.Tensor:
+    """
+    One random orthogonal dim x dim matrix per row of session_key, from SHAKE-256(label || key || public nonce).
+    A nonce must never be reused with the same session key.
+    """
+    device, n = session_key.device, dim * dim
+    bits = (session_key > 0).to(torch.uint8).cpu().numpy()
+    raw = [hashlib.shake_256(b"scramble" + np.packbits(r).tobytes() + int(nonce).to_bytes(8, "big")).digest(4 * n) for r in bits]
+    u = torch.from_numpy(np.stack([np.frombuffer(r, dtype=np.uint32) for r in raw]).astype(np.float64)).to(device)
+    u = ((u + 0.5) / 2**32).view(len(raw), 2, n // 2)
+    rad, ang = torch.sqrt(-2.0 * torch.log(u[:, 0])), 2.0 * np.pi * u[:, 1]
+    g = torch.cat([rad * torch.cos(ang), rad * torch.sin(ang)], 1).view(-1, dim, dim).float()
+    q, r = torch.linalg.qr(g)
+    return q * torch.sign(torch.diagonal(r, dim1=1, dim2=2)).unsqueeze(1)
