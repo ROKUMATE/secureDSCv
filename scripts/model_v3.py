@@ -360,6 +360,39 @@ class SecureDSCV3(nn.Module):
         self.d_model = d_model
         self.key_dim = key_dim
 
+    # Hash-derived scramble (inference only). When on, every *_with_key method takes the SESSION key and
+    # derives the neural key and the scramble from it. Call calibrate_scramble() once to switch it on.
+    scramble, sentence_norm, nonce = False, 0.0, 1
+
+    @torch.no_grad()
+    def calibrate_scramble(self, tokens: torch.Tensor):
+        """Fix one transmit energy for every sentence (a sentence's own energy reveals its length)."""
+        key = torch.sign(torch.randn(len(tokens), 64, device=tokens.device))
+        self.sentence_norm = self._symbols(tokens, key).float().flatten(1).pow(2).sum(1).mean().sqrt().item()
+        self.scramble = True
+
+    def equal_energy(self, sym: torch.Tensor) -> torch.Tensor:
+        return sym * (self.sentence_norm / sym.norm(dim=(1, 2), keepdim=True).clamp_min(1e-6))
+
+    def _symbols(self, src: torch.Tensor, key: torch.Tensor) -> torch.Tensor:
+        sym = self.ch_encoder(self.encryptor(self.sem_encoder(src), key, self._key_embedding(key)))
+        return sym if self.sym_rot is None else self.sym_rot(sym, key, sign=1.0)
+
+    @staticmethod
+    def _rotate(y: torch.Tensor, session_key: torch.Tensor, nonce: int, inverse: bool) -> torch.Tensor:
+        q = scramble_matrix(session_key, nonce, y[0].numel())
+        return torch.bmm(q.transpose(1, 2) if inverse else q, y.float().flatten(1).unsqueeze(2)).view_as(y)
+
+    def unscramble(self, y: torch.Tensor, session_key: torch.Tensor, nonce: int) -> torch.Tensor:
+        return self._rotate(y, session_key, nonce, inverse=True)
+
+    def _open(self, y: torch.Tensor, key: torch.Tensor):
+        """(symbols, neural key) as the decoders need them."""
+        if not self.scramble:
+            return y, key
+        with _fp32_context(y.device):
+            return self.unscramble(y, key, self.nonce), derive_message_key(key, self.nonce)
+
     def _key_embedding(self, key_vec: torch.Tensor) -> torch.Tensor:
         return self.key_proj(key_vec.float()).unsqueeze(1)
 
@@ -367,14 +400,11 @@ class SecureDSCV3(nn.Module):
         return self.eve_key_proj(key_vec.float()).unsqueeze(1)
 
     def forward_alice_with_key(self, src: torch.Tensor, key_a: torch.Tensor, snr_db: float = 12.0):
-        key_emb = self._key_embedding(key_a)
-        feat = self.sem_encoder(src)
-        cipher = self.encryptor(feat, key_a, key_emb)
-        sym = self.ch_encoder(cipher)
-        if self.sym_rot is not None:
-            sym = self.sym_rot(sym, key_a, sign=1.0)
+        sym = self._symbols(src, derive_message_key(key_a, self.nonce) if self.scramble else key_a)
         with _fp32_context(sym.device):
             sym_f = sym.float()
+            if self.scramble:
+                sym_f = self._rotate(self.equal_energy(sym_f), key_a, self.nonce, inverse=False)
             y_hat = self.channel(sym_f, snr_db)
             y_bar = self.channel(sym_f, snr_db)
         return y_hat, y_bar
@@ -423,34 +453,13 @@ class SecureDSCV3(nn.Module):
     @torch.no_grad()
     def autoregressive_decode_with_key(self, y_received: torch.Tensor, key_b: torch.Tensor, max_len: int, sos_token: int):
         device = y_received.device
-        memory = self._bob_features(y_received, key_b)
+        memory = self._bob_features(*self._open(y_received, key_b))
         generated = torch.full((y_received.size(0), 1), sos_token, dtype=torch.long, device=device)
         for _ in range(max_len - 1):
             logits = self.sem_decoder(memory, generated)
             next_token = logits[:, -1, :].argmax(dim=-1, keepdim=True)
             generated = torch.cat([generated, next_token], dim=1)
         return generated
-
-    @torch.no_grad()
-    def send_scrambled(self, src: torch.Tensor, session_key: torch.Tensor, nonce: int, snr_db: float = 12.0):
-        """Received symbols when Alice also applies the hash-derived orthogonal scramble to the whole sentence."""
-        key = derive_message_key(session_key, nonce)
-        sym = self.ch_encoder(self.encryptor(self.sem_encoder(src), key, self._key_embedding(key)))
-        if self.sym_rot is not None:
-            sym = self.sym_rot(sym, key, sign=1.0)
-        q = scramble_matrix(session_key, nonce, sym[0].numel())
-        return self.channel(torch.bmm(q, sym.float().flatten(1).unsqueeze(2)).view_as(sym), snr_db)
-
-    @staticmethod
-    def unscramble(y: torch.Tensor, session_key: torch.Tensor, nonce: int) -> torch.Tensor:
-        q = scramble_matrix(session_key, nonce, y[0].numel())
-        return torch.bmm(q.transpose(1, 2), y.float().flatten(1).unsqueeze(2)).view_as(y)
-
-    @torch.no_grad()
-    def decode_scrambled(self, y: torch.Tensor, session_key: torch.Tensor, nonce: int, max_len: int, sos_token: int):
-        return self.autoregressive_decode_with_key(
-            self.unscramble(y, session_key, nonce), derive_message_key(session_key, nonce), max_len, sos_token
-        )
 
     @torch.no_grad()
     def autoregressive_decode(self, y_received: torch.Tensor, h_csi: torch.Tensor, max_len: int, sos_token: int):
@@ -460,6 +469,7 @@ class SecureDSCV3(nn.Module):
     @torch.no_grad()
     def autoregressive_decode_eve_with_key(self, y_received: torch.Tensor, key_e: torch.Tensor, max_len: int, sos_token: int):
         device = y_received.device
+        y_received, key_e = self._open(y_received, key_e)
         key_emb = self._eve_key_embedding(key_e)
         feat = self.eve_ch_dec(y_received)
         memory = self.eve_decryptor(feat, key_e, key_emb)

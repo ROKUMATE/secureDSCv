@@ -30,8 +30,7 @@ from scripts.v3_common import derive_message_key, eval_test_split, strip_after_s
 
 def alice_symbols(model, tokens, key):
     """Noise-free symbols Alice would send for `tokens` under `key` (computable from public weights)."""
-    s = model.ch_encoder(model.encryptor(model.sem_encoder(tokens), key, model._key_embedding(key)))
-    return s if model.sym_rot is None else model.sym_rot(s, key, 1.0)
+    return model._symbols(tokens, key)
 
 
 def bob_c4(model, y, key, ref, tok):
@@ -146,15 +145,28 @@ def scramble_tests(model, srcs, tok, device, n, seconds, res, save):
     """The attacker guesses the session key; every other step, including the hash, is public."""
     L, sos, c4 = srcs.size(1), tok.cls_token_id, lambda t, r: compute_sentence_metrics(t.cpu(), r.cpu(), tok)["cumul4"]
 
+    def with_scramble(on, nonce, fn, *args):
+        model.scramble, model.nonce = on, nonce
+        try:
+            return fn(*args)
+        finally:
+            model.scramble = False
+
+    def send(t, key, nonce, snr):
+        return with_scramble(True, nonce, lambda: model.forward_alice_with_key(t, key, snr)[0])
+
     def decode(y, key, nonce):
-        return torch.cat([model.decode_scrambled(y[i : i + 100], key[i : i + 100], nonce, L, sos) for i in range(0, len(y), 100)])
+        return torch.cat([with_scramble(True, nonce, model.autoregressive_decode_with_key, y[i : i + 100], key[i : i + 100], L, sos)
+                          for i in range(0, len(y), 100)])
+
+    model.scramble = False
 
     ref, key = srcs.to(device), random_keys(len(srcs), 64, device)
     wrong = key.clone()
     wrong[:, 0] *= -1
     res["bob"] = {}
     for snr in (6.0, 9.0, 12.0, 15.0):
-        y = torch.cat([model.send_scrambled(ref[i : i + 100], key[i : i + 100], 1, snr) for i in range(0, len(ref), 100)])
+        y = torch.cat([send(ref[i : i + 100], key[i : i + 100], 1, snr) for i in range(0, len(ref), 100)])
         mk = derive_message_key(key, 1)
         plain = torch.cat([model.forward_alice_with_key(ref[i : i + 100], mk[i : i + 100], snr)[0] for i in range(0, len(ref), 100)])
         res["bob"][str(int(snr))] = {
@@ -166,7 +178,7 @@ def scramble_tests(model, srcs, tok, device, n, seconds, res, save):
     save()
 
     known, nxt, key = ref[:n], ref[n : 2 * n], key[:n]
-    y1, y2 = model.send_scrambled(known, key, 1, 12.0), model.send_scrambled(nxt, key, 2, 12.0)
+    y1, y2 = send(known, key, 1, 12.0), send(nxt, key, 2, 12.0)
     # Control: same search and guess count without the scramble (neural key reused, as in known_plaintext()).
     p1, p2 = (model.forward_alice_with_key(t, key, 12.0)[0] for t in (known, nxt))
 
@@ -177,7 +189,8 @@ def scramble_tests(model, srcs, tok, device, n, seconds, res, save):
                 qq, ii = q[s : s + 256], idx[s : s + 256]
                 x, dk = (model.unscramble(y1[ii], qq, 1), derive_message_key(qq, 1)) if scrambled else (p1[ii], qq)
                 t = known[ii] if use_text else strip_after_sep(model.autoregressive_decode_with_key(x, dk, L, sos), tok.sep_token_id)
-                vals.append(((alice_symbols(model, t, dk) - x) ** 2).mean((1, 2)))
+                guess = alice_symbols(model, t, dk)
+                vals.append((((model.equal_energy(guess) if scrambled else guess) - x) ** 2).mean((1, 2)))
             return torch.cat(vals)
         return score
 
@@ -227,8 +240,8 @@ def train_eve(model, train_tokens, srcs, tok, device, mode, n_train, epochs, snr
     """
     mode: scratch | bob_init | cotrained_init, plus no_signal and bob_init_no_signal (noise input: what
     language statistics alone give, from the same starting weights).
-    scramble: to anyone without the key, a random orthogonal matrix leaves only the sentence norm, so the
-    scrambled signal is simulated as that norm times a random direction (treats SHAKE-256 as ideal).
+    scramble: to anyone without the key, an equal-energy sentence times a random orthogonal matrix is a random
+    direction of fixed length, so that is what this Eve receives (treats SHAKE-256 as ideal).
     """
     torch.manual_seed(7)
     ch, dec = ChannelDecoder(16, model.d_model).to(device), type(model.decryptor)(model.d_model, 64, 8, 4).to(device)
@@ -257,7 +270,7 @@ def train_eve(model, train_tokens, srcs, tok, device, mode, n_train, epochs, snr
                 y = torch.randn_like(y) * y.std()
             elif scramble:
                 u = torch.randn_like(y)
-                y = u * (y.norm(dim=(1, 2), keepdim=True) / u.norm(dim=(1, 2), keepdim=True))
+                y = model.channel(model.equal_energy(u), snr_db)
         g = random_keys(len(x), 64, device)
         return dec(ch(y), g, kp(g).unsqueeze(1))
 
@@ -319,6 +332,8 @@ def main():
     model = SecureDSCV3(tok.vocab_size, symbol_rotation=any(k.startswith("sym_rot.") for k in state)).to(device)
     model.load_state_dict(state)
     model.eval().requires_grad_(False)
+    model.calibrate_scramble(train_tokens[:1000].to(device))
+    model.scramble = False  # each attack switches it on where needed
 
     res = {"model_path": a.model_path, "snr_db": a.snr_db}
 

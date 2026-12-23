@@ -621,6 +621,7 @@ def main():
     p.add_argument("--snr_range", type=float, nargs="+", default=[0, 3, 6, 9, 12, 15])
     p.add_argument("--key_source", choices=["ideal", "bch_lhl", "bch_2p", "zero_comm"], default="bch_lhl")
     p.add_argument("--skip_posthoc_eve", action="store_true")
+    p.add_argument("--scramble", action="store_true", help="evaluate with the hash-derived scramble and equal-energy sentences")
     p.add_argument("--posthoc_epochs", type=int, default=8)
     p.add_argument("--posthoc_train_n", type=int, default=120000)
     args = p.parse_args()
@@ -642,6 +643,10 @@ def main():
     model = SecureDSCV3(vocab_size=tokenizer.vocab_size, symbol_rotation=has_sym_rot).to(device)
     model.load_state_dict(state_dict)
     model.eval()
+    if args.scramble:
+        torch.manual_seed(0)
+        model.calibrate_scramble(train_tokens[:1000].to(device))
+        print(f"[Eval V3] Scramble ON, sentence norm {model.sentence_norm:.4f}")
     print(f"[Eval V3] Loaded {mpath} on {device} (Tokenizer={tok_src})")
 
     kg128 = None
@@ -664,6 +669,8 @@ def main():
         "rho_corr": args.rho_corr,
         "num_sentences": srcs.size(0),
         "symbol_rotation": has_sym_rot,
+        "scramble": args.scramble,
+        "sentence_norm": round(model.sentence_norm, 4),
         "alice_eval_batch_size": 128,
         "tokenization_note": "Greedy autoregressive decoding, scored up to the first [SEP]; test sentences absent from the training split; WordPiece subword tokens (bert-base-uncased) with [PAD]/[CLS]/[SEP] excluded.",
     }
